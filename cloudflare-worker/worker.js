@@ -25,9 +25,55 @@ const PART_STOP_WORDS = new Set([
   "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "اصلی", "اورجینال", "شرکتی", "متفرقه",
 ]);
 
+const ACCESSORY_PREFIX_WORDS = [
+  "گردگیر", "خار", "واشر", "پین", "پیچ", "مهره", "بست", "اورینگ",
+  "کاسه نمد", "قاب", "روکش", "برچسب", "سوکت", "فیش",
+];
+
 const BULK_PATTERNS = [
   "کارتن", "عمده", "بسته 10", "بسته 5", "بسته 6", "بسته 12",
-  "10 عددی", "6 عددی", "12 عددی",
+  "10 عددی", "10عدد", "6 عددی", "12 عددی", "پک کامل تعمیرگاه",
+];
+
+const PART_SYNONYM_GROUPS = [
+  ["دوشاخ", "دوشاخه", "دو شاخ", "دو شاخه"],
+  ["لنت", "لنت ترمز"],
+  ["پلوس", "سرپلوس"],
+  ["کمک", "کمک فنر"],
+  ["تسمه تایم", "تسمه تایمینگ"],
+  ["استارت", "استارتر"],
+  ["دینام", "آلترناتور"],
+];
+
+const VEHICLE_ALIASES = {
+  "پراید": ["پراید", "131", "132", "111", "صبا", "نسیم", "سایپا 151"],
+  "پژو 405": ["405", "پژو 405", "xu7", "glx", "slx"],
+  "405": ["405", "پژو 405", "xu7"],
+  "پژو 206": ["206", "پژو 206"],
+  "206": ["206", "پژو 206"],
+  "پژو 207": ["207", "پژو 207"],
+  "207": ["207", "پژو 207"],
+  "پژو پارس": ["پارس", "پرشیا"],
+  "پارس": ["پارس", "پرشیا"],
+  "سمند": ["سمند", "سورن", "ef7", "lx"],
+  "تیبا": ["تیبا", "تیبا 2", "تیبا2"],
+  "کوییک": ["کوییک", "کوئیک"],
+  "ساینا": ["ساینا"],
+  "شاهین": ["شاهین"],
+  "دنا": ["دنا"],
+  "رانا": ["رانا"],
+  "تارا": ["تارا"],
+  "ال 90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "ال90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "تندر": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "نیسان": ["نیسان", "زامیاد"],
+  "زامیاد": ["نیسان", "زامیاد"],
+  "پیکان": ["پیکان", "آردی", "روآ"],
+};
+
+const NISSAN_SUV_EXCLUSIONS = [
+  "قشقایی", "ماکسیما", "مورانو", "ایکستریل", "ایکس تریل",
+  "جوک", "تیانا", "رونیز", "سرانزا", "پیکاپ", "سانی", "آلتیما",
 ];
 
 const RX_DIGITS = new RegExp("[\\u06F0-\\u06F9\\u0660-\\u0669]", "g");
@@ -92,11 +138,14 @@ function buildSearchQuery(part, car, brand) {
 
 function sanitizeError(msg) {
   const s = String(msg || "");
+  if (s.includes("Too many redirects") || s.includes("redirect")) {
+    return "محدودیت ریدایرکت فایروال منبع";
+  }
   if (s.includes("<!DOCTYPE") || s.includes("<html") || s.includes("JSON")) {
     return "محدودیت فایروال منبع";
   }
-  if (s.includes("403") || s.includes("429")) {
-    return "محدودیت فایروال منبع";
+  if (s.includes("403") || s.includes("429") || s.includes("490")) {
+    return "محدودیت فایروال منبع برای IP ابری";
   }
   if (s.includes("abort") || s.includes("Timeout")) {
     return "عدم پاسخ‌گویی در زمان مجاز";
@@ -245,15 +294,49 @@ function percentileSorted(arr, p) {
   return lo === hi ? arr[lo] : arr[lo] + (arr[hi] - arr[lo]) * (idx - lo);
 }
 
+function matchesKeywordOrSynonym(cleanTitle, keyword) {
+  if (cleanTitle.includes(keyword)) return true;
+  for (const group of PART_SYNONYM_GROUPS) {
+    if (group.includes(keyword)) {
+      return group.some((syn) => cleanTitle.includes(syn));
+    }
+  }
+  return false;
+}
+
+function matchesTargetVehicle(cleanTitle, targetCar, rawQueryClean) {
+  const cleanCar = targetCar.replaceAll("\u200C", " ").trim().toLowerCase();
+  const aliases = VEHICLE_ALIASES[cleanCar] || [cleanCar];
+  if (!aliases.some((a) => cleanTitle.includes(a.toLowerCase()))) {
+    return false;
+  }
+  if (
+    (cleanCar === "نیسان" || cleanCar === "زامیاد") &&
+    !NISSAN_SUV_EXCLUSIONS.some((ex) => rawQueryClean.includes(ex))
+  ) {
+    if (NISSAN_SUV_EXCLUSIONS.some((ex) => cleanTitle.includes(ex))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function validatePrices(rawItems, partQuery, carFilter) {
-  const detectedCar = (carFilter && normalizePersianText(carFilter)) || detectVehicleInText(partQuery) || null;
-  const coreKeywords = buildNormalizedKey(partQuery)
+  const rawQueryClean = buildNormalizedKey(partQuery);
+  const detectedCarFromQuery = detectVehicleInText(partQuery);
+  const targetCar = (carFilter && normalizePersianText(carFilter)) || detectedCarFromQuery || null;
+  const carTokensToStrip = new Set(
+    detectedCarFromQuery ? detectedCarFromQuery.toLowerCase().split(" ") : []
+  );
+
+  const coreKeywords = rawQueryClean
     .split(" ")
-    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t) && (!detectedCar || t !== detectedCar.toLowerCase()));
+    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t) && !carTokensToStrip.has(t));
 
   const validCounts = { torob: 0, digikala: 0, basalam: 0 };
   let unavailableOrZeroRemoved = 0;
   let duplicatesRemoved = 0;
+  let accessoryOutliersRemoved = 0;
   const seen = new Set();
   const candidates = [];
 
@@ -269,13 +352,22 @@ function validatePrices(rawItems, partQuery, carFilter) {
     }
 
     const cleanTitle = raw.title.replaceAll("\u200C", " ").replace(RX_PUNCT, " ").replace(RX_SPACES, " ").trim().toLowerCase();
+
+    const isAccessoryPrefix = ACCESSORY_PREFIX_WORDS.some(
+      (acc) => !rawQueryClean.includes(acc) && cleanTitle.startsWith(`${acc} `)
+    );
+    if (isAccessoryPrefix) {
+      accessoryOutliersRemoved += 1;
+      continue;
+    }
+
     if (BULK_PATTERNS.some((pat) => cleanTitle.includes(pat))) {
       unavailableOrZeroRemoved += 1;
       continue;
     }
 
     if (coreKeywords.length > 0) {
-      const matched = coreKeywords.filter((kw) => cleanTitle.includes(kw)).length;
+      const matched = coreKeywords.filter((kw) => matchesKeywordOrSynonym(cleanTitle, kw)).length;
       const required = coreKeywords.length <= 2 ? coreKeywords.length : Math.ceil(coreKeywords.length * 0.67);
       if (matched < required) {
         unavailableOrZeroRemoved += 1;
@@ -283,16 +375,10 @@ function validatePrices(rawItems, partQuery, carFilter) {
       }
     }
 
-    if (detectedCar) {
-      const targetCarClean = detectedCar.replaceAll("\u200C", " ").toLowerCase();
-      const carTokens = targetCarClean.split(" ").filter((t) => t.length >= 2);
-      const hasTargetCar = carTokens.some((ct) => cleanTitle.includes(ct));
-      if (!hasTargetCar) {
-        const otherCar = detectVehicleInText(cleanTitle);
-        if (otherCar && !targetCarClean.includes(otherCar.toLowerCase())) {
-          unavailableOrZeroRemoved += 1;
-          continue;
-        }
+    if (targetCar) {
+      if (!matchesTargetVehicle(cleanTitle, targetCar, rawQueryClean)) {
+        unavailableOrZeroRemoved += 1;
+        continue;
       }
     }
 
@@ -329,7 +415,7 @@ function validatePrices(rawItems, partQuery, carFilter) {
         totalRawItems: rawItems.length,
         unavailableOrZeroRemoved,
         duplicatesRemoved,
-        outliersRemoved: 0,
+        outliersRemoved: accessoryOutliersRemoved,
         outlierRatioThreshold: 0.35,
       },
     };
@@ -341,7 +427,7 @@ function validatePrices(rawItems, partQuery, carFilter) {
   const initMed = medianSorted(initialPrices);
   const q1 = percentileSorted(initialPrices, 0.25);
   const q3 = percentileSorted(initialPrices, 0.75);
-  const upperCap = candidates.length >= 3 ? Math.max(initMed * 2.6, q3 + 1.5 * Math.max(0, q3 - q1)) : Infinity;
+  const upperCap = candidates.length >= 3 ? Math.max(initMed * 2.35, q3 + 1.5 * Math.max(0, q3 - q1)) : Infinity;
 
   const withoutUpper = candidates.filter((i) => i.priceToman <= upperCap);
   const baseList = withoutUpper.length > 0 ? withoutUpper : candidates;
@@ -349,7 +435,7 @@ function validatePrices(rawItems, partQuery, carFilter) {
   const lowerCutoff = Math.max(realisticMean * 0.35, initMed * 0.35);
 
   const cleaned = baseList.filter((i) => i.priceToman >= lowerCutoff);
-  const outliersRemoved = candidates.length - cleaned.length;
+  const outliersRemoved = accessoryOutliersRemoved + (candidates.length - cleaned.length);
 
   if (cleaned.length === 0) {
     return {

@@ -962,7 +962,7 @@ export function PriceLookupApp() {
                       {englishDigitsToPersian(
                         apiResponse.filtering.outliersRemoved
                       )}{" "}
-                      قیمت پرت زیر ۳۵٪ میانگین (لوازم جانبی/پیچ و خار)
+                      قیمت پرت (لوازم فرعی زیر ۳۵٪ یا قیمت نامتعارف سقف بالا)
                     </span>
                   )}
                 </div>

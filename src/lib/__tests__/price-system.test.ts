@@ -230,6 +230,87 @@ describe("Currency conversion, unavailable filtering, and <35% outlier removal",
     expect(result.stats?.maxPriceToman).toBe(610000);
     expect(result.stats?.averagePriceToman).toBe(576667);
   });
+
+  it("matches دوشاخ/دوشاخه synonyms, excludes گردگیر accessory, and drops Toyota RAV4/Khavar 911/Nissan Qashqai cross-car noise", () => {
+    const rawItems: RawProviderItem[] = [
+      {
+        id: "bs:1",
+        title: "گردگیر دوشاخ کلاچ نیسان وانت دیزل",
+        rawPrice: 3546000, // باید حذف شود چون گردگیر است نه خود دوشاخ!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/1",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:2",
+        title: "دوشاخه کلاچ نیسان وانت رایا موتور",
+        rawPrice: 5975000, // 597,500 Toman - معتبر
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/2",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:3",
+        title: "دوشاخ کلاچ نیسان وانت زامیاد برند رایا موتور",
+        rawPrice: 6000000, // 600,000 Toman - معتبر (با املای دوشاخ بدون ه)
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/3",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:4",
+        title: "دوشاخ کلاچ نیسان برند نوزیکا",
+        rawPrice: 12000000, // 1,200,000 Toman - معتبر
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/4",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:5",
+        title: "دوشاخه کلاچ با اهرم 315",
+        rawPrice: 80600000, // 8,060,000 Toman - باید حذف شود چون خودروی ام‌وی‌ام 315 است نه نیسان!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/5",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:6",
+        title: "دوشاخه کلاچ کامیون بنز 911",
+        rawPrice: 13990000, // باید حذف شود چون نیسان نیست!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/6",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:7",
+        title: "دوشاخ کلاچ نیسان قشقایی اصلی",
+        rawPrice: 95000000, // باید حذف شود چون نیسان قشقایی شاسی‌بلند است نه نیسان وانت!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/7",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+    ];
+
+    const result = validateAndAnalyzePrices(rawItems, "دوشاخه کلاچ نیسان", "");
+    expect(result.hasValidPrices).toBe(true);
+    expect(result.items).toHaveLength(3);
+    expect(result.stats?.minPriceToman).toBe(597500);
+    expect(result.stats?.maxPriceToman).toBe(1200000);
+  });
 });
 
 describe("Modular multi-provider fault tolerance", () => {

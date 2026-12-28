@@ -17,7 +17,8 @@ import type {
 import { parseTorobResponse } from "@/lib/providers/torob";
 
 export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v1";
-const DEFAULT_VERCEL_CANDIDATE = "https://yadak-nerkh.vercel.app";
+export const DEFAULT_CLOUD_WORKER_BACKEND =
+  "https://shy-cherry-3c0f.s-mhmmdreza-akbari.workers.dev";
 
 type CachedPayload = Omit<PriceSearchApiResponse, "cache">;
 
@@ -42,7 +43,7 @@ export function normalizeBackendOrigin(rawUrl: string): string {
 }
 
 export function getSavedBackendOrigin(): string {
-  if (typeof window === "undefined") return "";
+  if (typeof window === "undefined") return DEFAULT_CLOUD_WORKER_BACKEND;
   const envUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
   if (envUrl) {
     const normalizedEnv = normalizeBackendOrigin(envUrl);
@@ -50,26 +51,26 @@ export function getSavedBackendOrigin(): string {
   }
   try {
     const saved = window.localStorage.getItem(CUSTOM_BACKEND_STORAGE_KEY) ?? "";
-    return normalizeBackendOrigin(saved);
+    const normalizedSaved = normalizeBackendOrigin(saved);
+    if (normalizedSaved) return normalizedSaved;
   } catch {
-    return "";
+    // نادیده گرفتن خطا
   }
+  return DEFAULT_CLOUD_WORKER_BACKEND;
 }
 
-async function tryRemoteNextBackend(
+async function fetchRemoteWorkerAttempt(
   origin: string,
   params: URLSearchParams,
+  timeoutMs: number,
   externalSignal?: AbortSignal
 ): Promise<PriceSearchApiResponse | null> {
-  if (!origin) return null;
-
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5200);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
   externalSignal?.addEventListener("abort", onAbort, { once: true });
 
   try {
-    // هر دو مسیر /api/prices (برای Next.js و Cloudflare Worker) پشتیبانی می‌شوند
     const res = await fetch(`${origin}/api/prices?${params.toString()}`, {
       method: "GET",
       headers: { Accept: "application/json" },
@@ -78,8 +79,6 @@ async function tryRemoteNextBackend(
     if (!res.ok) return null;
     const data = (await res.json()) as PriceSearchApiResponse;
     if (data && data.ok && Array.isArray(data.providers)) {
-      // پالایش مجدد سمت کلاینت: حتی اگر کاربر نسخه قبلی Worker کلودفلر را آپدیت نکرده باشد،
-      // قیمت‌های پرت سقف بالا و پیام‌های خطای طولانی همین‌جا تمیز و دقیق می‌شوند!
       const sanitizedProviders = data.providers.map((p) => ({
         ...p,
         message: sanitizeProviderMessage(p.message),
@@ -144,6 +143,29 @@ async function tryRemoteNextBackend(
     clearTimeout(timeoutId);
     externalSignal?.removeEventListener("abort", onAbort);
   }
+}
+
+async function tryRemoteNextBackend(
+  origin: string,
+  params: URLSearchParams,
+  externalSignal?: AbortSignal
+): Promise<PriceSearchApiResponse | null> {
+  if (!origin) return null;
+
+  const firstAttempt = await fetchRemoteWorkerAttempt(
+    origin,
+    params,
+    11000,
+    externalSignal
+  );
+  if (firstAttempt) return firstAttempt;
+
+  if (externalSignal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
+
+  // تلاش مجدد خودکار در صورت نوسان لحظه‌ای اینترنت موبایل
+  return fetchRemoteWorkerAttempt(origin, params, 12000, externalSignal);
 }
 
 interface BrowserProviderSpec {
@@ -261,26 +283,65 @@ export async function executeClientSideStaticLookup(options: {
   if (brand) params.set("brand", brand);
   if (options.forceRefresh) params.set("refresh", "1");
 
-  // ۱. بررسی سرور بک‌اند ذخیره‌شده یا آدرس پیش‌فرض Vercel پروژه
+  // ۱. استعلام مستقیم از Worker کلودفلر متصل به پروژه (یا سرور دلخواه کاربر)
   const savedOrigin = getSavedBackendOrigin();
+  const remoteResult = await tryRemoteNextBackend(
+    savedOrigin,
+    params,
+    options.signal
+  );
+  if (remoteResult) {
+    return remoteResult;
+  }
+
+  if (savedOrigin !== DEFAULT_CLOUD_WORKER_BACKEND) {
+    const defaultWorkerResult = await tryRemoteNextBackend(
+      DEFAULT_CLOUD_WORKER_BACKEND,
+      params,
+      options.signal
+    );
+    if (defaultWorkerResult) {
+      return defaultWorkerResult;
+    }
+  }
+
   if (savedOrigin) {
-    const remoteResult = await tryRemoteNextBackend(
-      savedOrigin,
-      params,
-      options.signal
-    );
-    if (remoteResult) {
-      return remoteResult;
-    }
-  } else {
-    const autoVercelResult = await tryRemoteNextBackend(
-      DEFAULT_VERCEL_CANDIDATE,
-      params,
-      options.signal
-    );
-    if (autoVercelResult) {
-      return autoVercelResult;
-    }
+    const nowIso = new Date().toISOString();
+    return {
+      ok: true,
+      query: { part, car, brand, combined: combinedQuery },
+      hasValidPrices: false,
+      message: NO_VALID_PRICE_MESSAGE,
+      stats: null,
+      items: [],
+      filtering: {
+        totalRawItems: 0,
+        unavailableOrZeroRemoved: 0,
+        duplicatesRemoved: 0,
+        outliersRemoved: 0,
+        outlierRatioThreshold: 0.35,
+      },
+      providers: [
+        {
+          providerId: "basalam",
+          providerName: "باسلام",
+          status: "error",
+          rawCount: 0,
+          validCount: 0,
+          durationMs: 0,
+          message: "اختلال لحظه‌ای اینترنت در اتصال به سرور استعلام",
+        },
+      ],
+      cache: {
+        hit: false,
+        cachedAt: nowIso,
+        expiresAt: nowIso,
+        remainingSeconds: 0,
+        ttlMinutes: 30,
+      },
+      fetchedAt: nowIso,
+      staticCorsBlocked: false,
+    };
   }
 
   if (!options.forceRefresh) {
