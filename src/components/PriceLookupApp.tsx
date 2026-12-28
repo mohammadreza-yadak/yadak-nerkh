@@ -1007,19 +1007,19 @@ export function PriceLookupApp() {
                         className="h-5 w-5 shrink-0 mt-0.5"
                         style={{ color: "var(--accent-amber)" }}
                       />
-                      <div className="space-y-1 text-xs sm:text-sm">
+                      <div className="space-y-1.5 text-xs sm:text-sm">
                         <p className="font-bold">
-                          راه‌اندازی رایگان سرور بک‌اند Next.js در ۳۰ ثانیه (با همان گیت‌هاب شما):
+                          فعال‌سازی سرور بک‌اند رایگان بدون نیاز به شماره موبایل و پیامک:
                         </p>
                         <p style={{ color: "var(--text-secondary)" }}>
-                          برخلاف کاتالوگ ثابت فروشگاهی، استعلام زنده قیمت به سرور Next.js نیاز دارد. مخزن گیت‌هاب شما آماده است؛ کافی است در Vercel دکمه Import مخزن <code>yadak-nerkh</code> و سپس Deploy را بزنید:
+                          چون Vercel شماره موبایل می‌خواهد، دو سرویس کاملاً رایگان که <strong>فقط با ایمیل یا اکانت گیت‌هاب (بدون پیامک و بدون کارت بانکی)</strong> باز می‌شوند برای پروژه شما آماده شده است:
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
                       <a
-                        href="https://vercel.com/new"
+                        href="https://dash.cloudflare.com/sign-up/workers-and-pages"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold"
@@ -1028,7 +1028,37 @@ export function PriceLookupApp() {
                           color: "var(--brand-primary-fg)",
                         }}
                       >
-                        <span>ورود با گیت‌هاب و ساخت سرور رایگان در Vercel</span>
+                        <span>۱. ساخت Worker در کلودفلر (فقط با ایمیل)</span>
+                        <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                      </a>
+
+                      <a
+                        href="https://raw.githubusercontent.com/mohammadreza-yadak/yadak-nerkh/main/cloudflare-worker/worker.js"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold border"
+                        style={{
+                          backgroundColor: "var(--bg-surface)",
+                          color: "var(--text-primary)",
+                          borderColor: "var(--border-default)",
+                        }}
+                      >
+                        <span>دریافت کد آماده worker.js</span>
+                        <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                      </a>
+
+                      <a
+                        href="https://render.com/deploy?repo=https://github.com/mohammadreza-yadak/yadak-nerkh"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold border"
+                        style={{
+                          backgroundColor: "var(--bg-surface)",
+                          color: "var(--text-primary)",
+                          borderColor: "var(--border-default)",
+                        }}
+                      >
+                        <span>یا نصب یک‌کلیکی روی Render</span>
                         <ExternalLink aria-hidden="true" className="h-4 w-4" />
                       </a>
                     </div>
@@ -1041,7 +1071,7 @@ export function PriceLookupApp() {
                         htmlFor="custom-backend-url-input"
                         className="block text-xs font-bold"
                       >
-                        اتصال آدرس سرور بک‌اند به همین صفحه (اختیاری):
+                        آدرس Worker یا سرور بک‌اند ساخته‌شده را اینجا وارد و ذخیره کنید:
                       </label>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -1050,7 +1080,7 @@ export function PriceLookupApp() {
                           dir="ltr"
                           value={backendUrlInput}
                           onChange={(e) => setBackendUrlInput(e.target.value)}
-                          placeholder="https://yadak-nerkh.vercel.app"
+                          placeholder="https://yadak-nerkh.YOUR-NAME.workers.dev"
                           className="flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono"
                           style={{
                             backgroundColor: "var(--bg-surface)",

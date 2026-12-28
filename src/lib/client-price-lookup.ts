@@ -63,11 +63,12 @@ async function tryRemoteNextBackend(
   if (!origin) return null;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4800);
+  const timeoutId = setTimeout(() => controller.abort(), 5200);
   const onAbort = () => controller.abort();
   externalSignal?.addEventListener("abort", onAbort, { once: true });
 
   try {
+    // هر دو مسیر /api/prices (برای Next.js و Cloudflare Worker) پشتیبانی می‌شوند
     const res = await fetch(`${origin}/api/prices?${params.toString()}`, {
       method: "GET",
       headers: { Accept: "application/json" },
