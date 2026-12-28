@@ -1,5 +1,8 @@
 # یدک‌نرخ (Yadak Nerkh) — استعلام آنلاین و رایگان قیمت لوازم یدکی خودرو
 
+- **نسخه آنلاین (GitHub Pages + PWA):** https://mohammadreza-yadak.github.io/yadak-nerkh/
+- **مخزن گیت‌هاب:** https://github.com/mohammadreza-yadak/yadak-nerkh
+
 وب‌اپلیکیشن واکنش‌گرا، راست‌چین (RTL) و فارسی ساخته‌شده با **Next.js 16 (App Router)**، **TypeScript** و **Tailwind CSS v4** برای استعلام آنی، رایگان و بدون نیاز به کلید API قیمت روز قطعات یدکی خودرو.
 
 ## ویژگی‌های کلیدی
