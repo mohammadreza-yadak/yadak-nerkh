@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# یدک‌نرخ (Yadak Nerkh) — استعلام آنلاین و رایگان قیمت لوازم یدکی خودرو
 
-## Getting Started
+وب‌اپلیکیشن واکنش‌گرا، راست‌چین (RTL) و فارسی ساخته‌شده با **Next.js 16 (App Router)**، **TypeScript** و **Tailwind CSS v4** برای استعلام آنی، رایگان و بدون نیاز به کلید API قیمت روز قطعات یدکی خودرو.
 
-First, run the development server:
+## ویژگی‌های کلیدی
+
+- **جستجوی سریع + تایپ صوتی فارسی (`fa-IR`)**: مجهز به Web Speech API برای گفتن نام قطعه با صدا همراه با نمایش لحظه‌ای متن تشخیص‌داده‌شده.
+- **فیلترهای هوشمند خودرو و برند**: افزودن خودکار نام خودرو (پراید، پژو ۴۰۵، ۲۰۶، پارس، سمند، تیبا، کوییک، نیسان، پیکان و...) و برند/نوع قطعه (شرکتی، ایساکو، عظام، اصلی، سایپا، متفرقه و...) به عبارت جستجو بدون تکرار کلمات.
+- **بک‌اند ماژولار ضدکرش (`Promise.allSettled`)**:
+  - `src/lib/providers/torob.ts` (ترب — واحد تومان)
+  - `src/lib/providers/digikala.ts` (دیجی‌کالا — واحد ریال با تبدیل خودکار `÷ 10`)
+  - `src/lib/providers/basalam.ts` (باسلام — واحد ریال با تبدیل خودکار `÷ 10`)
+  - در صورت عدم پاسخ‌گویی یا تغییر ساختار یکی از منابع، برنامه کرش نمی‌کند و نتایج سایر منابع همراه با وضعیت دقیق هر منبع نمایش داده می‌شود.
+- **لایه ضدخطا و اعتبارسنجی قیمت (`src/lib/price-engine.ts`)**:
+  - نرمال‌سازی حروف عربی (`ي`/`ك` به `ی`/`ک`) و اعداد فارسی/عربی به انگلیسی.
+  - حذف خودکار کالاهای ناموجود یا بدون قیمت (`0`).
+  - حذف خودکار قیمت‌های پرت (Outlier) کمتر از **۳۵ درصد میانگین کل نتایج** جهت حذف لوازم فرعی اشتباه (مانند پیچ، خار یا واشر).
+  - **قانون عدم خطا**: در صورت نبود قیمت معتبر، هیچ عدد ساختگی تولید نمی‌شود و پیام شفاف **«قیمت معتبر یافت نشد»** نمایش داده می‌شود.
+- **کش ۳۰ دقیقه‌ای در حافظه (`src/lib/cache.ts`)**: پاسخ هر عبارت جستجو به مدت ۳۰ دقیقه در حافظه سرور کش می‌شود تا درخواست‌های تکراری فوری باز شوند و محدودیت نرخ درخواست ایجاد نشود.
+- **قابلیت نصب PWA روی موبایل در شبکه محلی (`0.0.0.0:3000`)**: مجهز به Web App Manifest راست‌چین، آیکون‌های استاندارد، Service Worker و راهنمای نصب روی اندروید و آیفون.
+
+## راه‌اندازی و اجرا روی شبکه محلی
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
+
+# اجرای سرور توسعه روی شبکه محلی (0.0.0.0:3000)
 pnpm dev
-# or
-bun dev
+
+# یا بیلد و اجرای نسخه پروداکشن روی شبکه محلی (0.0.0.0:3000)
+pnpm build
+pnpm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+برای استفاده روی موبایل، گوشی و کامپیوتر را به یک وای‌فای متصل کرده و آدرس IP محلی سیستم (مثلاً `http://192.168.1.10:3000`) را در مرورگر گوشی باز و گزینه **Add to Home Screen** را انتخاب کنید.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## اجرای تست‌های خودکار
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+pnpm test
+```

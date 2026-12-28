@@ -1,26 +1,269 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light;
+  --target-size: 28px;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* پالت صنعتی روشن: کاغذ کارگاهی گرم + سرمه‌ای فولادی + کهربایی ایمنی */
+  --bg-canvas: hsl(40 23% 97%);
+  --bg-surface: hsl(0 0% 100%);
+  --bg-surface-subtle: hsl(38 18% 94%);
+  --bg-surface-elevated: hsl(0 0% 100%);
+
+  --text-primary: hsl(220 28% 12%);
+  --text-secondary: hsl(220 15% 34%);
+  --text-muted: hsl(220 11% 46%);
+
+  --border-default: hsl(220 14% 86%);
+  --border-strong: hsl(220 16% 72%);
+
+  --brand-primary: hsl(218 68% 24%);
+  --brand-primary-hover: hsl(218 72% 18%);
+  --brand-primary-fg: hsl(0 0% 100%);
+
+  --accent-amber: hsl(36 92% 44%);
+  --accent-amber-soft: hsl(38 95% 93%);
+  --accent-amber-ink: hsl(28 86% 24%);
+
+  --price-low-bg: hsl(152 55% 94%);
+  --price-low-ink: hsl(155 76% 21%);
+  --price-low-border: hsl(152 42% 78%);
+
+  --price-avg-bg: hsl(214 65% 95%);
+  --price-avg-ink: hsl(216 76% 24%);
+  --price-avg-border: hsl(214 48% 80%);
+
+  --price-high-bg: hsl(16 75% 95%);
+  --price-high-ink: hsl(15 74% 30%);
+  --price-high-border: hsl(16 55% 82%);
+
+  --focus-ring: hsl(215 88% 42%);
+
+  --shadow-card:
+    0 1px 2px hsl(220 25% 12% / 0.04),
+    0 6px 18px -4px hsl(220 25% 12% / 0.06);
+  --shadow-card-hover:
+    0 2px 4px hsl(220 25% 12% / 0.06),
+    0 12px 26px -6px hsl(220 25% 12% / 0.1);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg-canvas: hsl(220 20% 9%);
+    --bg-surface: hsl(220 17% 13%);
+    --bg-surface-subtle: hsl(220 16% 17%);
+    --bg-surface-elevated: hsl(220 17% 15%);
+
+    --text-primary: hsl(40 20% 95%);
+    --text-secondary: hsl(218 14% 74%);
+    --text-muted: hsl(218 11% 58%);
+
+    --border-default: hsl(220 15% 22%);
+    --border-strong: hsl(220 14% 34%);
+
+    --brand-primary: hsl(37 90% 52%);
+    --brand-primary-hover: hsl(37 92% 58%);
+    --brand-primary-fg: hsl(220 28% 10%);
+
+    --accent-amber: hsl(37 90% 54%);
+    --accent-amber-soft: hsl(36 55% 17%);
+    --accent-amber-ink: hsl(39 92% 76%);
+
+    --price-low-bg: hsl(154 44% 14%);
+    --price-low-ink: hsl(150 68% 72%);
+    --price-low-border: hsl(154 38% 26%);
+
+    --price-avg-bg: hsl(214 44% 16%);
+    --price-avg-ink: hsl(210 82% 78%);
+    --price-avg-border: hsl(214 38% 28%);
+
+    --price-high-bg: hsl(15 44% 16%);
+    --price-high-ink: hsl(16 84% 78%);
+    --price-high-border: hsl(15 38% 28%);
+
+    --focus-ring: hsl(38 95% 58%);
+
+    --shadow-card:
+      0 1px 2px hsl(0 0% 0% / 0.35),
+      0 8px 20px -4px hsl(0 0% 0% / 0.45);
+    --shadow-card-hover:
+      0 2px 6px hsl(0 0% 0% / 0.45),
+      0 14px 28px -6px hsl(0 0% 0% / 0.55);
   }
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: hsl(220 20% 9%);
+  --bg-surface: hsl(220 17% 13%);
+  --bg-surface-subtle: hsl(220 16% 17%);
+  --bg-surface-elevated: hsl(220 17% 15%);
+
+  --text-primary: hsl(40 20% 95%);
+  --text-secondary: hsl(218 14% 74%);
+  --text-muted: hsl(218 11% 58%);
+
+  --border-default: hsl(220 15% 22%);
+  --border-strong: hsl(220 14% 34%);
+
+  --brand-primary: hsl(37 90% 52%);
+  --brand-primary-hover: hsl(37 92% 58%);
+  --brand-primary-fg: hsl(220 28% 10%);
+
+  --accent-amber: hsl(37 90% 54%);
+  --accent-amber-soft: hsl(36 55% 17%);
+  --accent-amber-ink: hsl(39 92% 76%);
+
+  --price-low-bg: hsl(154 44% 14%);
+  --price-low-ink: hsl(150 68% 72%);
+  --price-low-border: hsl(154 38% 26%);
+
+  --price-avg-bg: hsl(214 44% 16%);
+  --price-avg-ink: hsl(210 82% 78%);
+  --price-avg-border: hsl(214 38% 28%);
+
+  --price-high-bg: hsl(15 44% 16%);
+  --price-high-ink: hsl(16 84% 78%);
+  --price-high-border: hsl(15 38% 28%);
+
+  --focus-ring: hsl(38 95% 58%);
+
+  --shadow-card:
+    0 1px 2px hsl(0 0% 0% / 0.35),
+    0 8px 20px -4px hsl(0 0% 0% / 0.45);
+  --shadow-card-hover:
+    0 2px 6px hsl(0 0% 0% / 0.45),
+    0 14px 28px -6px hsl(0 0% 0% / 0.55);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-vazirmatn), system-ui, -apple-system, sans-serif;
+}
+
+html {
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-vazirmatn), system-ui, -apple-system, sans-serif;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  line-height: 1.35;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* حداقل ابعاد استاندارد لمسی برای موبایل و دسکتاپ */
+:where(
+  button,
+  select,
+  textarea,
+  input:not([type="checkbox"], [type="radio"]),
+  [role="button"]
+) {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+  font: inherit;
+}
+
+/* جلوگیری از زوم ناخواسته مرورگر موبایل هنگام فوکوس روی ورودی‌ها */
+:where(input, select, textarea) {
+  font-size: max(1rem, 1em);
+}
+
+/* حلقه فوکوس واضح با کنتراست بالا برای صفحه‌کلید */
+:where(a:any-link, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* کلاس استاندارد دسترسی‌پذیری برای لینک پرش و برچسب‌های کمکی */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+}
+
+.surface-card-interactive {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.product-results-container {
+  container: products / inline-size;
+}
+
+@keyframes voicePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.45;
+  }
+}
+
+.voice-listening-ring {
+  animation: voicePulse 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-card-interactive,
+  .voice-listening-ring {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+dialog::backdrop {
+  background-color: hsl(220 28% 8% / 0.62);
+  backdrop-filter: blur(3px);
 }
