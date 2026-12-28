@@ -1,4 +1,8 @@
-import { buildNormalizedCacheKey, normalizePersianText } from "./persian";
+import {
+  buildNormalizedCacheKey,
+  detectVehicleInPartText,
+  normalizePersianText,
+} from "./persian";
 import type {
   CurrencyCode,
   MarketPriceStats,
@@ -9,7 +13,7 @@ import type {
 } from "./providers/types";
 
 export const OUTLIER_MEAN_RATIO_THRESHOLD = 0.35;
-export const MIN_REAL_PART_PRICE_TOMAN = 5000;
+export const MIN_REAL_PART_PRICE_TOMAN = 10000;
 
 export const NO_VALID_PRICE_MESSAGE = "قیمت معتبر یافت نشد";
 
@@ -28,12 +32,14 @@ const PART_STOP_WORDS = new Set([
   "بالا",
   "پایین",
   "کامل",
-  "ست",
-  "جفت",
+  "تکی",
+  "تک",
   "عدد",
   "مدل",
   "طرح",
   "نوع",
+  "مناسب",
+  "مخصوص",
   "خودرو",
   "ماشین",
   "اتومبیل",
@@ -44,36 +50,143 @@ const PART_STOP_WORDS = new Set([
 ]);
 
 /**
- * استخراج کلمات کلیدی اصلی نام قطعه جهت حذف نتایج نامرتبط در جستجوی معنایی فروشگاه‌ها
+ * کلمات کلیدی که نشان‌دهنده بسته عمده، کارتن، یا کیت چندتایی گران‌قیمت هستند
+ * یا برعکس قطعات فرعی خیلی کوچک (پیچ/خار/واشر) هستند.
+ */
+const BULK_OR_BUNDLE_PATTERNS = [
+  "کارتن",
+  "عمده",
+  "بسته 10",
+  "بسته ۱۰",
+  "بسته 5",
+  "بسته ۵",
+  "بسته 6",
+  "بسته ۶",
+  "بسته 12",
+  "بسته ۱۲",
+  "10 عددی",
+  "۱۰ عددی",
+  "6 عددی",
+  "۶ عددی",
+  "12 عددی",
+  "۱۲ عددی",
+  "پک کامل تعمیرگاه",
+];
+
+/**
+ * پاک‌سازی پیام وضعیت منبع تا هرگز متن HTML خام یا خطای چندخطی باعث بهم‌ریختگی UI موبایل نشود
+ */
+export function sanitizeProviderMessage(rawMessage: string): string {
+  if (!rawMessage) return "خطا در ارتباط";
+  const clean = normalizePersianText(rawMessage);
+  if (
+    clean.includes("<!DOCTYPE") ||
+    clean.includes("<html") ||
+    clean.includes("<head") ||
+    clean.includes("Unexpected token") ||
+    clean.includes("JSON")
+  ) {
+    return "پاسخ نامعتبر از فایروال منبع";
+  }
+  if (clean.includes("403") || clean.includes("429")) {
+    return "محدودیت فایروال منبع";
+  }
+  if (clean.includes("Timeout") || clean.includes("abort") || clean.includes("کندی")) {
+    return "عدم پاسخ‌گویی در زمان مجاز";
+  }
+  if (clean.length > 52) {
+    return `${clean.slice(0, 50)}…`;
+  }
+  return clean;
+}
+
+/**
+ * استخراج کلمات کلیدی اصلی نام قطعه (بدون نام خودرو و بدون حروف اضافه)
  */
 export function extractCorePartKeywords(partQuery?: string): string[] {
   if (!partQuery) return [];
   const clean = buildNormalizedCacheKey(partQuery);
   if (!clean) return [];
 
+  const detectedCar = detectVehicleInPartText(clean);
+
   const tokens = clean
     .split(" ")
     .map((t) => t.trim())
-    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t));
+    .filter(
+      (t) =>
+        t.length >= 2 &&
+        !PART_STOP_WORDS.has(t) &&
+        (!detectedCar || t !== detectedCar.toLowerCase())
+    );
 
   return Array.from(new Set(tokens));
 }
 
-export function doesTitleMatchPartKeywords(
+/**
+ * تطبیق دقیق و هوشمند عنوان کالا با نام قطعه و خودرو:
+ * - برای قطعات ۲ کلمه‌ای (مثل «دوشاخ کلاچ» یا «پمپ بنزین» یا «لنت ترمز»)، هر دو کلمه اصلی قطعه باید در عنوان باشند
+ *   تا مثلاً در جستجوی «دوشاخ کلاچ سمند»، کیت کامل دیسک و صفحه کلاچ ۸ میلیونی وارد نتایج نشود!
+ * - برای قطعات ۳ کلمه به بالا، حداقل ۷۰٪ کلمات کلیدی قطعه باید در عنوان حضور داشته باشند.
+ * - اگر خودرو مشخص شده باشد (در فیلتر یا در متن قطعه)، عنوان کالا باید یا نام آن خودرو را داشته باشد یا نام هیچ خودروی متضاد دیگری را نداشته باشد.
+ */
+export function doesTitleMatchQueryStrictly(
   normalizedTitle: string,
-  coreKeywords: string[]
+  corePartKeywords: string[],
+  targetVehicle?: string | null
 ): boolean {
-  if (coreKeywords.length === 0) return true;
   const comparableTitle = normalizedTitle
     .replace(/\u200C/g, " ")
+    .replace(/[()،,\-_/]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
     .toLowerCase();
-  return coreKeywords.some((kw) => comparableTitle.includes(kw));
+
+  // ۱. حذف بسته‌های عمده/کارتنی که قیمت سقف را غیرواقعی می‌کنند
+  if (BULK_OR_BUNDLE_PATTERNS.some((pat) => comparableTitle.includes(pat))) {
+    return false;
+  }
+
+  // ۲. بررسی تطابق کلمات اصلی قطعه
+  if (corePartKeywords.length > 0) {
+    const matchedCount = corePartKeywords.filter((kw) =>
+      comparableTitle.includes(kw)
+    ).length;
+
+    const requiredMatches =
+      corePartKeywords.length <= 2
+        ? corePartKeywords.length
+        : Math.ceil(corePartKeywords.length * 0.67);
+
+    if (matchedCount < requiredMatches) {
+      return false;
+    }
+  }
+
+  // ۳. بررسی تطابق خودرو (اگر کاربر خودرو را انتخاب کرده یا در متن نوشته باشد)
+  if (targetVehicle) {
+    const cleanTargetCar = targetVehicle.replace(/\u200C/g, " ").toLowerCase();
+    const carTokens = cleanTargetCar.split(" ").filter((t) => t.length >= 2);
+    const matchesTargetCar = carTokens.some((ct) =>
+      comparableTitle.includes(ct)
+    );
+
+    if (!matchesTargetCar) {
+      // اگر عنوان محصول نام خودروی دیگری (مثلاً پراید یا نیسان وقتی دنبال سمند هستیم) داشت، حذف شود
+      const otherCarInTitle = detectVehicleInPartText(comparableTitle);
+      if (otherCarInTitle && !cleanTargetCar.includes(otherCarInTitle.toLowerCase())) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 /**
  * تبدیل دقیق واحد پول به تومان:
- * - اگر ورودی ریال (IRR) باشد (مانند دیجی‌کالا و باسلام)، دقیقاً بر ۱۰ تقسیم می‌شود.
- * - اگر ورودی تومان (IRT) باشد (مانند ترب)، بدون تغییر واحد گرد می‌شود.
+ * - ریال (IRR) -> تقسیم بر ۱۰
+ * - تومان (IRT) -> بدون تغییر واحد
  */
 export function convertToToman(
   rawPrice: number,
@@ -86,6 +199,25 @@ export function convertToToman(
     return Math.round(rawPrice / 10);
   }
   return Math.round(rawPrice);
+}
+
+function computeMedianSorted(sortedPrices: number[]): number {
+  const len = sortedPrices.length;
+  if (len === 0) return 0;
+  const mid = Math.floor(len / 2);
+  return len % 2 === 1
+    ? sortedPrices[mid]
+    : Math.round((sortedPrices[mid - 1] + sortedPrices[mid]) / 2);
+}
+
+function computePercentileSorted(sortedPrices: number[], p: number): number {
+  if (sortedPrices.length === 0) return 0;
+  if (sortedPrices.length === 1) return sortedPrices[0];
+  const idx = (sortedPrices.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sortedPrices[lo];
+  return sortedPrices[lo] + (sortedPrices[hi] - sortedPrices[lo]) * (idx - lo);
 }
 
 export interface PriceValidationResult {
@@ -123,17 +255,21 @@ const UNAVAILABLE_TITLE_PATTERNS = [
 ];
 
 /**
- * لایه ضدخطا و اعتبارسنجی قیمت:
- * ۱. نرمال‌سازی عنوان فارسی و تطبیق ارتباط عنوان با نام قطعه
- * ۲. حذف کالاهای ناموجود، بدون قیمت، قیمت صفر یا آگهی‌های صوری زیر ۵٬۰۰۰ تومان
- * ۳. تبدیل دقیق ریال به تومان و یکسان‌سازی واحد نمایش
+ * لایه ضدخطا و اعتبارسنجی دوطرفه قیمت:
+ * ۱. نرمال‌سازی عنوان فارسی و تطبیق سخت‌گیرانه تمام کلمات اصلی قطعه + خودرو
+ * ۲. حذف کالاهای ناموجود، بدون قیمت، قیمت صفر یا آگهی‌های صوری زیر ۱۰٬۰۰۰ تومان
+ * ۳. تبدیل دقیق ریال به تومان (÷۱۰)
  * ۴. حذف رکوردهای تکراری
- * ۵. حذف قیمت‌های پرت (Outlier) کمتر از ۳۵ درصد میانگین کل نتایج (پیچ، خار، واشر و...)
- * ۶. قانون عدم خطا: در صورت نبود قیمت معتبر، هیچ عددی تولید نمی‌شود (stats = null)
+ * ۵. حذف دوطرفه قیمت‌های پرت (Outlier):
+ *    - کف قیمت: حذف قیمت‌های کمتر از ۳۵٪ میانگین یا ۳۵٪ میانه (حذف پیچ، خار، واشر و لوازم فرعی)
+ *    - سقف قیمت: حذف قیمت‌های نجومی/پرت بالا (بیش از ۲.۶ برابر میانه بازار و خارج از بازه آماری Q3 + 1.5*IQR)
+ *      تا کیت‌های کامل یا قیمت‌های اشتباه فروشندگان، میانگین و بیشترین قیمت را خراب نکنند.
+ * ۶. قانون عدم خطا: در صورت نبود قیمت معتبر، هیچ عددی ساخته نمی‌شود.
  */
 export function validateAndAnalyzePrices(
   rawItems: RawProviderItem[],
-  partQueryForRelevance?: string
+  partQueryForRelevance?: string,
+  carFilter?: string
 ): PriceValidationResult {
   const validCountsByProvider: Record<ProviderId, number> = {
     torob: 0,
@@ -142,6 +278,11 @@ export function validateAndAnalyzePrices(
   };
 
   const coreKeywords = extractCorePartKeywords(partQueryForRelevance);
+  const targetVehicle =
+    (carFilter && normalizePersianText(carFilter)) ||
+    (partQueryForRelevance && detectVehicleInPartText(partQueryForRelevance)) ||
+    null;
+
   const totalRawItems = rawItems.length;
   let unavailableOrZeroRemoved = 0;
   let duplicatesRemoved = 0;
@@ -175,7 +316,9 @@ export function validateAndAnalyzePrices(
       continue;
     }
 
-    if (!doesTitleMatchPartKeywords(normalizedTitle, coreKeywords)) {
+    if (
+      !doesTitleMatchQueryStrictly(normalizedTitle, coreKeywords, targetVehicle)
+    ) {
       unavailableOrZeroRemoved += 1;
       continue;
     }
@@ -205,7 +348,6 @@ export function validateAndAnalyzePrices(
     });
   }
 
-  // قانون عدم خطا: اگر هیچ کالای قیمت‌دار معتبری وجود نداشت، هیچ عددی نساز
   if (candidates.length === 0) {
     return {
       hasValidPrices: false,
@@ -223,14 +365,42 @@ export function validateAndAnalyzePrices(
     };
   }
 
-  // محاسبه میانگین اولیه کل نتایج جهت تشخیص قیمت‌های پرت (< ۳۵٪ میانگین کل)
-  const initialSum = candidates.reduce((sum, item) => sum + item.priceToman, 0);
+  // مرتب‌سازی اولیه برای محاسبه میانه و صدک‌های مقاوم در برابر قیمت‌های ۸ میلیونی پرت
+  candidates.sort((a, b) => a.priceToman - b.priceToman);
+  const initialPrices = candidates.map((c) => c.priceToman);
+  const initialSum = initialPrices.reduce((sum, p) => sum + p, 0);
   const initialMeanExact = initialSum / candidates.length;
-  const exactOutlierCutoff = initialMeanExact * OUTLIER_MEAN_RATIO_THRESHOLD;
+  const initialMedian = computeMedianSorted(initialPrices);
 
-  const cleanedCandidates = candidates.filter(
-    (item) => item.priceToman >= exactOutlierCutoff
+  // ۱. مرز پایین (حذف قطعات جانبی ارزان مثل خار/پیچ: کمتر از ۳۵٪ میانگین پس از حذف پرت‌های نجومی، یا ۳۵٪ میانه)
+  // ابتدا پرت‌های خیلی بالا (بیش از ۲.۶ برابر میانه یا Q3 + 1.5*IQR) را علامت می‌زنیم تا میانگین را کاذب بالا نبرند
+  const q1 = computePercentileSorted(initialPrices, 0.25);
+  const q3 = computePercentileSorted(initialPrices, 0.75);
+  const iqr = Math.max(0, q3 - q1);
+
+  const upperOutlierCap =
+    candidates.length >= 3
+      ? Math.max(initialMedian * 2.6, q3 + 1.5 * iqr)
+      : Number.POSITIVE_INFINITY;
+
+  const withoutUpperOutliers = candidates.filter(
+    (item) => item.priceToman <= upperOutlierCap
   );
+  const baseForMean =
+    withoutUpperOutliers.length > 0 ? withoutUpperOutliers : candidates;
+  const realisticMean =
+    baseForMean.reduce((s, i) => s + i.priceToman, 0) / baseForMean.length;
+
+  // اعمال دقیق قانون ۳۵ درصد میانگین روی میانگین واقعی (بدون تأثیر قیمت پرت ۸ میلیونی)
+  const lowerOutlierCutoff = Math.max(
+    realisticMean * OUTLIER_MEAN_RATIO_THRESHOLD,
+    initialMedian * OUTLIER_MEAN_RATIO_THRESHOLD
+  );
+
+  const cleanedCandidates = baseForMean.filter(
+    (item) => item.priceToman >= lowerOutlierCutoff
+  );
+
   const outliersRemoved = candidates.length - cleanedCandidates.length;
 
   if (cleanedCandidates.length === 0) {
@@ -250,27 +420,25 @@ export function validateAndAnalyzePrices(
     };
   }
 
-  // مرتب‌سازی صعودی بر اساس قیمت تومان
   cleanedCandidates.sort((a, b) => a.priceToman - b.priceToman);
+  const finalPrices = cleanedCandidates.map((c) => c.priceToman);
 
-  const minPriceToman = cleanedCandidates[0].priceToman;
-  const maxPriceToman =
-    cleanedCandidates[cleanedCandidates.length - 1].priceToman;
-  const cleanedSum = cleanedCandidates.reduce(
-    (sum, item) => sum + item.priceToman,
-    0
-  );
-  const averagePriceToman = Math.round(cleanedSum / cleanedCandidates.length);
+  const minPriceToman = finalPrices[0];
+  const maxPriceToman = finalPrices[finalPrices.length - 1];
+  const medianPriceToman = computeMedianSorted(finalPrices);
 
-  const midIndex = Math.floor(cleanedCandidates.length / 2);
-  const medianPriceToman =
-    cleanedCandidates.length % 2 === 1
-      ? cleanedCandidates[midIndex].priceToman
-      : Math.round(
-          (cleanedCandidates[midIndex - 1].priceToman +
-            cleanedCandidates[midIndex].priceToman) /
-            2
-        );
+  // میانگین منطقی بازار (Trimmed Mean در صورت وجود ۵ نمونه یا بیشتر برای حداکثر دقت بازاری)
+  let averagePriceToman: number;
+  if (finalPrices.length >= 5) {
+    const trimmed = finalPrices.slice(1, -1);
+    averagePriceToman = Math.round(
+      trimmed.reduce((s, p) => s + p, 0) / trimmed.length
+    );
+  } else {
+    averagePriceToman = Math.round(
+      finalPrices.reduce((s, p) => s + p, 0) / finalPrices.length
+    );
+  }
 
   const validatedItems: ValidatedProductItem[] = cleanedCandidates.map(
     (item) => {
@@ -300,7 +468,7 @@ export function validateAndAnalyzePrices(
       maxPriceToman,
       medianPriceToman,
       initialMeanBeforeOutliersToman: Math.round(initialMeanExact),
-      outlierThresholdToman: Math.round(exactOutlierCutoff),
+      outlierThresholdToman: Math.round(lowerOutlierCutoff),
       validCount: validatedItems.length,
     },
     items: validatedItems,
@@ -316,7 +484,7 @@ export function validateAndAnalyzePrices(
 }
 
 /**
- * همگام‌سازی گزارش وضعیت هر منبع با تعداد نهایی قیمت‌های معتبر (پس از حذف قیمت‌های پرت)
+ * همگام‌سازی گزارش وضعیت هر منبع با تعداد نهایی قیمت‌های معتبر + کوتاه‌سازی پیام خطا
  */
 export function reconcileProviderReports(
   reports: ProviderReport[],
@@ -324,7 +492,10 @@ export function reconcileProviderReports(
 ): ProviderReport[] {
   return reports.map((report) => {
     if (report.status === "error") {
-      return report;
+      return {
+        ...report,
+        message: sanitizeProviderMessage(report.message),
+      };
     }
     const finalValid = validCountsByProvider[report.providerId] ?? 0;
     if (finalValid === 0) {
@@ -335,7 +506,7 @@ export function reconcileProviderReports(
         message:
           report.rawCount === 0
             ? "کالایی یافت نشد"
-            : "قیمت معتبری پس از فیلتر یافت نشد",
+            : "کالای مرتبط با این قطعه نبود",
       };
     }
     return {

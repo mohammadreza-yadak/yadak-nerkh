@@ -85,8 +85,8 @@ export function ProductResultCard({
           };
 
   return (
-    <li className="surface-card-interactive rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
-      <div className="flex items-start gap-3.5">
+    <li className="surface-card-interactive rounded-2xl p-4 flex flex-col justify-between gap-3.5 overflow-hidden">
+      <div className="flex items-start gap-3">
         <div
           className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-xl flex items-center justify-center"
           style={{
@@ -114,10 +114,10 @@ export function ProductResultCard({
           )}
         </div>
 
-        <div className="min-w-0 flex-1 space-y-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              className="inline-flex items-center rounded-lg px-2.5 py-0.5 text-xs font-bold"
+              className="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
               style={{
                 backgroundColor: badgeStyle.bg,
                 color: badgeStyle.ink,
@@ -128,7 +128,7 @@ export function ProductResultCard({
             </span>
 
             <span
-              className="inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-medium"
+              className="inline-flex items-center rounded-lg px-2 py-0.5 text-[11px] font-medium whitespace-nowrap"
               style={{
                 backgroundColor: deviationColors.bg,
                 color: deviationColors.ink,
@@ -139,61 +139,53 @@ export function ProductResultCard({
             </span>
           </div>
 
-          <h3 className="text-sm sm:text-base font-bold leading-relaxed">
+          <h3 className="text-sm sm:text-base font-bold leading-snug line-clamp-2">
             {item.title}
           </h3>
 
           {item.sellerName && (
             <p
-              className="inline-flex items-center gap-1.5 text-xs"
+              className="flex items-center gap-1.5 text-xs truncate"
               style={{ color: "var(--text-muted)" }}
             >
               <Store aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-              <span>{item.sellerName}</span>
+              <span className="truncate">{item.sellerName}</span>
             </p>
           )}
         </div>
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t"
+        className="flex items-center justify-between gap-2 pt-3 border-t"
         style={{ borderColor: "var(--border-default)" }}
       >
-        <div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl sm:text-2xl font-extrabold tracking-tight">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg sm:text-2xl font-extrabold tracking-tight whitespace-nowrap">
               {formatToman(item.priceToman)}
             </span>
             <span
-              className="text-xs sm:text-sm font-semibold"
+              className="text-xs font-semibold"
               style={{ color: "var(--text-secondary)" }}
             >
               تومان
             </span>
           </div>
-          {item.originalCurrency === "IRR" && (
-            <span
-              className="block text-[11px]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              تبدیل‌شده از ریال به تومان (÷۱۰)
-            </span>
-          )}
         </div>
 
         <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`بررسی آنی ${item.title} در ${item.providerName}`}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors"
+          aria-label={`مشاهده ${item.title} در ${item.providerName}`}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-colors"
           style={{
             backgroundColor: "var(--brand-primary)",
             color: "var(--brand-primary-fg)",
           }}
         >
-          <span>بررسی آنی در {item.providerName}</span>
-          <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span>مشاهده در {item.providerName}</span>
+          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         </a>
       </div>
     </li>

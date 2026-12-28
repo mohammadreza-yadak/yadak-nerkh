@@ -106,19 +106,19 @@ function ProviderStatusBadge({ report }: { report: ProviderReport }) {
     report.status === "ok" ? (
       <CheckCircle2
         aria-hidden="true"
-        className="h-4 w-4 shrink-0"
+        className="h-3.5 w-3.5 shrink-0"
         style={{ color: "var(--price-low-ink)" }}
       />
     ) : report.status === "empty" ? (
       <AlertCircle
         aria-hidden="true"
-        className="h-4 w-4 shrink-0"
+        className="h-3.5 w-3.5 shrink-0"
         style={{ color: "var(--accent-amber)" }}
       />
     ) : (
       <XCircle
         aria-hidden="true"
-        className="h-4 w-4 shrink-0"
+        className="h-3.5 w-3.5 shrink-0"
         style={{ color: "var(--price-high-ink)" }}
       />
     );
@@ -142,16 +142,24 @@ function ProviderStatusBadge({ report }: { report: ProviderReport }) {
             color: "var(--price-high-ink)",
           };
 
+  const safeMsg =
+    report.message.includes("<!DOCTYPE") ||
+    report.message.includes("<html") ||
+    report.message.length > 48
+      ? report.status === "error"
+        ? "محدودیت فایروال منبع"
+        : `${report.message.slice(0, 42)}…`
+      : report.message;
+
   return (
     <div
-      className="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium overflow-hidden"
       style={containerStyle}
     >
       {icon}
-      <span className="font-bold">{report.providerName}:</span>
-      <span>{englishDigitsToPersian(report.message)}</span>
-      <span className="opacity-70">
-        ({englishDigitsToPersian(report.durationMs)}ms)
+      <span className="font-bold shrink-0">{report.providerName}:</span>
+      <span className="truncate max-w-[13rem] sm:max-w-[18rem]">
+        {englishDigitsToPersian(safeMsg)}
       </span>
     </div>
   );
@@ -1146,10 +1154,10 @@ export function PriceLookupApp() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="grid grid-cols-1 md:grid-cols-3 gap-4"
+                  className="grid grid-cols-1 md:grid-cols-3 gap-3.5"
                 >
                   <div
-                    className="rounded-2xl p-5 border"
+                    className="rounded-2xl p-4 sm:p-5 border"
                     style={{
                       backgroundColor: "var(--price-low-bg)",
                       borderColor: "var(--price-low-border)",
@@ -1160,25 +1168,25 @@ export function PriceLookupApp() {
                       <span className="text-xs sm:text-sm font-bold">
                         کمترین قیمت معتبر
                       </span>
-                      <TrendingDown aria-hidden="true" className="h-5 w-5" />
+                      <TrendingDown aria-hidden="true" className="h-5 w-5 shrink-0" />
                     </div>
                     <div className="mt-2 flex items-baseline gap-1.5">
-                      <span className="text-2xl sm:text-3xl font-extrabold">
+                      <span className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         {formatToman(apiResponse.stats.minPriceToman)}
                       </span>
                       <span className="text-xs sm:text-sm font-bold">
                         تومان
                       </span>
                     </div>
-                    <p className="mt-1 text-xs opacity-85">
-                      پس از حذف قطعات فرعی زیر{" "}
+                    <p className="mt-1.5 text-xs opacity-85">
+                      حذف خودکار لوازم فرعی زیر{" "}
                       {formatToman(apiResponse.stats.outlierThresholdToman)}{" "}
                       تومان
                     </p>
                   </div>
 
                   <div
-                    className="rounded-2xl p-5 border"
+                    className="rounded-2xl p-4 sm:p-5 border"
                     style={{
                       backgroundColor: "var(--price-avg-bg)",
                       borderColor: "var(--price-avg-border)",
@@ -1189,25 +1197,26 @@ export function PriceLookupApp() {
                       <span className="text-xs sm:text-sm font-bold">
                         میانگین منطقی بازار
                       </span>
-                      <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+                      <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0" />
                     </div>
                     <div className="mt-2 flex items-baseline gap-1.5">
-                      <span className="text-2xl sm:text-3xl font-extrabold">
+                      <span className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         {formatToman(apiResponse.stats.averagePriceToman)}
                       </span>
                       <span className="text-xs sm:text-sm font-bold">
                         تومان
                       </span>
                     </div>
-                    <p className="mt-1 text-xs opacity-85">
-                      محاسبه‌شده از{" "}
+                    <p className="mt-1.5 text-xs opacity-85">
+                      میانه بازار:{" "}
+                      {formatToman(apiResponse.stats.medianPriceToman)} تومان (
                       {englishDigitsToPersian(apiResponse.stats.validCount)}{" "}
-                      فروشنده و کالای موجود
+                      کالای مرتبط)
                     </p>
                   </div>
 
                   <div
-                    className="rounded-2xl p-5 border"
+                    className="rounded-2xl p-4 sm:p-5 border"
                     style={{
                       backgroundColor: "var(--price-high-bg)",
                       borderColor: "var(--price-high-border)",
@@ -1216,26 +1225,26 @@ export function PriceLookupApp() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs sm:text-sm font-bold">
-                        بیشترین قیمت بازار
+                        بیشترین قیمت منطقی
                       </span>
-                      <TrendingUp aria-hidden="true" className="h-5 w-5" />
+                      <TrendingUp aria-hidden="true" className="h-5 w-5 shrink-0" />
                     </div>
                     <div className="mt-2 flex items-baseline gap-1.5">
-                      <span className="text-2xl sm:text-3xl font-extrabold">
+                      <span className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         {formatToman(apiResponse.stats.maxPriceToman)}
                       </span>
                       <span className="text-xs sm:text-sm font-bold">
                         تومان
                       </span>
                     </div>
-                    <p className="mt-1 text-xs opacity-85">
-                      سقف قیمت ثبت‌شده در نتایج فعلی
+                    <p className="mt-1.5 text-xs opacity-85">
+                      پس از حذف پک‌های چندتایی و قیمت‌های پرت سقف بالا
                     </p>
                   </div>
                 </div>
 
                 {/* نوار ابزار مرتب‌سازی و فیلتر منبع */}
-                <div className="surface-card rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="surface-card rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className="inline-flex items-center gap-1 text-xs font-bold ml-1"
@@ -1246,7 +1255,7 @@ export function PriceLookupApp() {
                     </span>
                     {(
                       [
-                        { id: "all", label: "همه منابع" },
+                        { id: "all", label: "همه" },
                         { id: "torob", label: "ترب" },
                         { id: "digikala", label: "دیجی‌کالا" },
                         { id: "basalam", label: "باسلام" },
@@ -1265,7 +1274,7 @@ export function PriceLookupApp() {
                           type="button"
                           onClick={() => setProviderFilter(tab.id)}
                           aria-pressed={active}
-                          className="rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                          className="rounded-xl px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer"
                           style={{
                             backgroundColor: active
                               ? "var(--brand-primary)"

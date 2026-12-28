@@ -3,6 +3,7 @@ import { buildSearchQuery, normalizePersianText } from "@/lib/persian";
 import {
   NO_VALID_PRICE_MESSAGE,
   reconcileProviderReports,
+  sanitizeProviderMessage,
   validateAndAnalyzePrices,
 } from "@/lib/price-engine";
 import { parseBasalamResponse } from "@/lib/providers/basalam";
@@ -77,7 +78,61 @@ async function tryRemoteNextBackend(
     if (!res.ok) return null;
     const data = (await res.json()) as PriceSearchApiResponse;
     if (data && data.ok && Array.isArray(data.providers)) {
-      return data;
+      // پالایش مجدد سمت کلاینت: حتی اگر کاربر نسخه قبلی Worker کلودفلر را آپدیت نکرده باشد،
+      // قیمت‌های پرت سقف بالا و پیام‌های خطای طولانی همین‌جا تمیز و دقیق می‌شوند!
+      const sanitizedProviders = data.providers.map((p) => ({
+        ...p,
+        message: sanitizeProviderMessage(p.message),
+      }));
+
+      if (Array.isArray(data.items) && data.items.length > 0) {
+        const revalidated = validateAndAnalyzePrices(
+          data.items.map((item) => ({
+            id: item.id,
+            title: item.title,
+            rawPrice: item.priceToman,
+            currency: "IRT" as const,
+            isAvailable: true,
+            url: item.url,
+            providerId: item.providerId,
+            providerName: item.providerName,
+            sellerName: item.sellerName,
+            imageUrl: item.imageUrl,
+          })),
+          params.get("q") ?? "",
+          params.get("car") ?? ""
+        );
+
+        return {
+          ...data,
+          hasValidPrices: revalidated.hasValidPrices,
+          message: revalidated.message,
+          stats: revalidated.stats,
+          items: revalidated.items,
+          filtering: {
+            totalRawItems: data.filtering?.totalRawItems ?? data.items.length,
+            unavailableOrZeroRemoved:
+              (data.filtering?.unavailableOrZeroRemoved ?? 0) +
+              revalidated.filtering.unavailableOrZeroRemoved,
+            duplicatesRemoved:
+              (data.filtering?.duplicatesRemoved ?? 0) +
+              revalidated.filtering.duplicatesRemoved,
+            outliersRemoved:
+              (data.filtering?.outliersRemoved ?? 0) +
+              revalidated.filtering.outliersRemoved,
+            outlierRatioThreshold: 0.35,
+          },
+          providers: reconcileProviderReports(
+            sanitizedProviders,
+            revalidated.validCountsByProvider
+          ),
+        };
+      }
+
+      return {
+        ...data,
+        providers: sanitizedProviders,
+      };
     }
     return null;
   } catch (err) {
@@ -319,7 +374,7 @@ export async function executeClientSideStaticLookup(options: {
     }
   }
 
-  const analysis = validateAndAnalyzePrices(rawItems, part);
+  const analysis = validateAndAnalyzePrices(rawItems, part, car);
   const finalReports = reconcileProviderReports(
     initialReports,
     analysis.validCountsByProvider

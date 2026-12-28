@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
   const { items: rawItems, reports: initialReports } =
     await fetchFromProviders(combinedQuery);
 
-  const analysis = validateAndAnalyzePrices(rawItems, part);
+  const analysis = validateAndAnalyzePrices(rawItems, part, car);
   const finalReports = reconcileProviderReports(
     initialReports,
     analysis.validCountsByProvider

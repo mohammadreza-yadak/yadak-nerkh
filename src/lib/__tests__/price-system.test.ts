@@ -150,6 +150,86 @@ describe("Currency conversion, unavailable filtering, and <35% outlier removal",
     expect(result.items).toEqual([]);
     expect(result.message).toBe(NO_VALID_PRICE_MESSAGE);
   });
+
+  it("filters out 8M Toman full clutch kits and high outliers when searching for 'دوشاخ کلاچ سمند'", () => {
+    const rawItems: RawProviderItem[] = [
+      {
+        id: "bs:1",
+        title: "دوشاخ کلاچ سمند ایساکو",
+        rawPrice: 5400000, // 540,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/101",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:2",
+        title: "دوشاخ کلاچ سمند و پژو ۴۰۵ شرکتی",
+        rawPrice: 6100000, // 610,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/102",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:3",
+        title: "دوشاخ کلاچ سمند عظام",
+        rawPrice: 5800000, // 580,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/103",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        // نتیجه معنایی اشتباه که فقط کلمه «کلاچ» دارد ولی «دوشاخ» ندارد (۸ میلیون تومان!)
+        id: "bs:wrong-kit",
+        title: "کیت کامل دیسک و صفحه کلاچ سمند والئو",
+        rawPrice: 80600000, // 8,060,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/104",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        // قیمت پرت سقف بالا حتی اگر عنوان دوشاخ کلاچ هم داشته باشد (مثلاً پک یا اشتباه تایپی ۸ میلیونی)
+        id: "bs:high-outlier",
+        title: "دوشاخ کلاچ سمند مجموعه ویژه",
+        rawPrice: 79000000, // 7,900,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/105",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        // خار دوشاخ کلاچ ارزان (پرت پایین زیر ۳۵٪)
+        id: "bs:clip",
+        title: "خار فنر دوشاخ کلاچ سمند",
+        rawPrice: 350000, // 35,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/106",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+    ];
+
+    const result = validateAndAnalyzePrices(
+      rawItems,
+      "دوشاخ کلاچ سمند",
+      "سمند"
+    );
+
+    expect(result.hasValidPrices).toBe(true);
+    expect(result.items).toHaveLength(3);
+    expect(result.stats?.minPriceToman).toBe(540000);
+    expect(result.stats?.maxPriceToman).toBe(610000);
+    expect(result.stats?.averagePriceToman).toBe(576667);
+  });
 });
 
 describe("Modular multi-provider fault tolerance", () => {

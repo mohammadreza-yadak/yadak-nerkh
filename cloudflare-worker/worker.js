@@ -1,14 +1,4 @@
-/**
- * بک‌اند رایگان یک‌فایلی «یدک‌نرخ» برای Cloudflare Workers
- * - بدون نیاز به شماره موبایل یا کارت بانکی (فقط ایمیل یا ورود با گیت‌هاب/گوگل در dash.cloudflare.com)
- * - شامل: نرمال‌سازی فارسی، استعلام موازی دیجی‌کالا + ترب + باسلام، تبدیل ریال به تومان (÷۱۰)،
- *   حذف کالاهای ناموجود/صفر، حذف قیمت‌های پرت زیر ۳۵٪ میانگین کل، قانون عدم خطا و کش ۳۰ دقیقه‌ای لبه (Edge Cache).
- *
- * نحوه نصب در ۳۰ ثانیه:
- * ۱. وارد dash.cloudflare.com شوید -> Workers & Pages -> Create -> Start with Hello World!
- * ۲. روی Edit Code بزنید، کل کد موجود را پاک کنید و این فایل را Paste کرده و Deploy را بزنید.
- * ۳. آدرس ساخته شده (مثلاً https://yadak-nerkh.YOURNAME.workers.dev) را در سایت یدک‌نرخ وارد و ذخیره کنید.
- */
+// Yadak Nerkh Cloudflare Worker v2 (Mobile Copy-Paste Safe, Strict Two-Sided Outlier Engine)
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -17,10 +7,10 @@ const CORS_HEADERS = {
 };
 
 const DIGIT_MAP = {
-  "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
-  "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
-  "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
-  "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+  "\u06F0": "0", "\u06F1": "1", "\u06F2": "2", "\u06F3": "3", "\u06F4": "4",
+  "\u06F5": "5", "\u06F6": "6", "\u06F7": "7", "\u06F8": "8", "\u06F9": "9",
+  "\u0660": "0", "\u0661": "1", "\u0662": "2", "\u0663": "3", "\u0664": "4",
+  "\u0665": "5", "\u0666": "6", "\u0667": "7", "\u0668": "8", "\u0669": "9",
 };
 
 const KNOWN_VEHICLE_KEYWORDS = [
@@ -31,31 +21,45 @@ const KNOWN_VEHICLE_KEYWORDS = [
 
 const PART_STOP_WORDS = new Set([
   "و", "یا", "به", "از", "با", "برای", "در", "جلو", "عقب", "چپ", "راست",
-  "بالا", "پایین", "کامل", "ست", "جفت", "عدد", "مدل", "طرح", "نوع",
-  "خودرو", "ماشین", "اتومبیل", "اصلی", "اورجینال", "شرکتی", "متفرقه",
+  "بالا", "پایین", "کامل", "تکی", "تک", "عدد", "مدل", "طرح", "نوع",
+  "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "اصلی", "اورجینال", "شرکتی", "متفرقه",
 ]);
+
+const BULK_PATTERNS = [
+  "کارتن", "عمده", "بسته 10", "بسته 5", "بسته 6", "بسته 12",
+  "10 عددی", "6 عددی", "12 عددی",
+];
+
+const RX_DIGITS = new RegExp("[\\u06F0-\\u06F9\\u0660-\\u0669]", "g");
+const RX_YEH = new RegExp("[\\u064A\\u0649\\uFEF1-\\uFEF4]", "g");
+const RX_KAF = new RegExp("[\\u0643\\u06AA\\uFED9-\\uFEDC]", "g");
+const RX_DIACRITICS = new RegExp("[\\u0640\\u064B-\\u0653\\u0670\\u200B\\u200D\\uFEFF]", "g");
+const RX_ZWNJ = new RegExp("\\u200C+", "g");
+const RX_SPACES = new RegExp("\\s+", "g");
+const RX_PUNCT = new RegExp("[()،,\\-_/]", "g");
 
 function normalizePersianText(input) {
   if (!input) return "";
   return String(input)
-    .replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_MAP[ch] ?? ch)
-    .replace(/[\u064A\u0649\uFEF1\uFEF2\uFEF3\uFEF4]/g, "\u06CC")
-    .replace(/[\u0643\u06AA\uFED9\uFEDA\uFEDB\uFEDC]/g, "\u06A9")
-    .replace(/\u06C0/g, "\u0647\u0654")
-    .replace(/\u0640/g, "")
-    .replace(/[\u064B-\u0653\u0670]/g, "")
-    .replace(/[\u200B\u200D\uFEFF]/g, "")
-    .replace(/\u200C+/g, "\u200C")
-    .replace(/\s+/g, " ")
+    .replace(RX_DIGITS, (ch) => DIGIT_MAP[ch] ?? ch)
+    .replace(RX_YEH, "\u06CC")
+    .replace(RX_KAF, "\u06A9")
+    .replace(RX_DIACRITICS, "")
+    .replace(RX_ZWNJ, "\u200C")
+    .replace(RX_SPACES, " ")
     .trim();
 }
 
 function buildNormalizedKey(query) {
-  return normalizePersianText(query).replace(/\u200C/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  return normalizePersianText(query)
+    .replaceAll("\u200C", " ")
+    .replace(RX_SPACES, " ")
+    .trim()
+    .toLowerCase();
 }
 
-function detectVehicleInPartText(partQuery) {
-  const padded = ` ${buildNormalizedKey(partQuery)} `;
+function detectVehicleInText(text) {
+  const padded = ` ${buildNormalizedKey(text)} `;
   for (const kw of KNOWN_VEHICLE_KEYWORDS) {
     if (padded.includes(` ${kw.toLowerCase()} `)) return kw;
   }
@@ -67,26 +71,40 @@ function buildSearchQuery(part, car, brand) {
   if (!np) return "";
   const nc = car ? normalizePersianText(car) : "";
   const nb = brand ? normalizePersianText(brand) : "";
-  const base = np.replace(/\u200C/g, " ").toLowerCase();
+  const base = np.replaceAll("\u200C", " ").toLowerCase();
   const segments = [np];
 
   if (nc) {
-    const cc = nc.replace(/\u200C/g, " ").toLowerCase();
-    if (!detectVehicleInPartText(np) && !base.includes(cc)) {
+    const cc = nc.replaceAll("\u200C", " ").toLowerCase();
+    if (!detectVehicleInText(np) && !base.includes(cc)) {
       segments.push(nc);
     }
   }
   if (nb) {
-    const cb = nb.replace(/\u200C/g, " ").toLowerCase();
-    const joined = segments.join(" ").replace(/\u200C/g, " ").toLowerCase();
+    const cb = nb.replaceAll("\u200C", " ").toLowerCase();
+    const joined = segments.join(" ").replaceAll("\u200C", " ").toLowerCase();
     if (!joined.includes(cb)) {
       segments.push(nb);
     }
   }
-  return segments.join(" ").replace(/\s+/g, " ").trim();
+  return segments.join(" ").replace(RX_SPACES, " ").trim();
 }
 
-async function fetchProviderJson(url, referer, origin, timeoutMs = 4500) {
+function sanitizeError(msg) {
+  const s = String(msg || "");
+  if (s.includes("<!DOCTYPE") || s.includes("<html") || s.includes("JSON")) {
+    return "محدودیت فایروال منبع";
+  }
+  if (s.includes("403") || s.includes("429")) {
+    return "محدودیت فایروال منبع";
+  }
+  if (s.includes("abort") || s.includes("Timeout")) {
+    return "عدم پاسخ‌گویی در زمان مجاز";
+  }
+  return s.length > 48 ? `${s.slice(0, 45)}…` : (s || "عدم پاسخ‌گویی منبع");
+}
+
+async function fetchProviderJson(url, referer, origin, timeoutMs = 4200) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -102,12 +120,12 @@ async function fetchProviderJson(url, referer, origin, timeoutMs = 4500) {
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(res.status === 403 || res.status === 429 ? `محدودیت فایروال منبع (${res.status})` : `کد خطا ${res.status}`);
+      throw new Error(res.status === 403 || res.status === 429 ? "محدودیت فایروال منبع" : `کد خطا ${res.status}`);
     }
     const text = await res.text();
     const trimmed = text.trimStart();
-    if (!trimmed || trimmed.startsWith("<!DOCTYPE") || trimmed.startsWith("<html")) {
-      throw new Error("فایروال منبع صفحه چالش امنیتی برگرداند");
+    if (!trimmed || trimmed.startsWith("<")) {
+      throw new Error("محدودیت فایروال منبع");
     }
     return JSON.parse(text);
   } finally {
@@ -122,7 +140,7 @@ async function searchDigikala(query) {
   u.searchParams.set("page", "1");
   const payload = await fetchProviderJson(u.toString(), "https://www.digikala.com/", "https://www.digikala.com");
   const products = payload?.data?.products || payload?.products || [];
-  if (!Array.isArray(products)) throw new Error("تغییر ساختار API دیجی‌کالا");
+  if (!Array.isArray(products)) throw new Error("تغییر ساختار دیجی‌کالا");
 
   return products.map((p, idx) => {
     const variant = p.default_variant && !Array.isArray(p.default_variant) ? p.default_variant : null;
@@ -156,7 +174,7 @@ async function searchBasalam(query) {
   u.searchParams.set("adsImpressionDisable", "true");
   const payload = await fetchProviderJson(u.toString(), "https://basalam.com/", "https://basalam.com");
   const products = payload?.products || payload?.data?.products;
-  if (!Array.isArray(products)) throw new Error("تغییر ساختار API باسلام");
+  if (!Array.isArray(products)) throw new Error("تغییر ساختار باسلام");
 
   return products.map((p, idx) => {
     const rawPrice = Number(p.price ?? 0);
@@ -185,9 +203,9 @@ async function searchTorob(query) {
   u.searchParams.set("sort", "popularity");
   u.searchParams.set("size", "24");
   u.searchParams.set("q", query);
-  const payload = await fetchProviderJson(u.toString(), "https://torob.com/", "https://torob.com", 3800);
+  const payload = await fetchProviderJson(u.toString(), "https://torob.com/", "https://torob.com", 3500);
   const results = payload?.results || payload?.data?.results;
-  if (!Array.isArray(results)) throw new Error("تغییر ساختار API ترب");
+  if (!Array.isArray(results)) throw new Error("تغییر ساختار ترب");
 
   return results.map((item, idx) => {
     const rawPrice = Number(item.price ?? item.min_price ?? 0);
@@ -212,10 +230,26 @@ async function searchTorob(query) {
   });
 }
 
-function validatePrices(rawItems, partQuery) {
+function medianSorted(arr) {
+  if (!arr.length) return 0;
+  const m = Math.floor(arr.length / 2);
+  return arr.length % 2 === 1 ? arr[m] : Math.round((arr[m - 1] + arr[m]) / 2);
+}
+
+function percentileSorted(arr, p) {
+  if (!arr.length) return 0;
+  if (arr.length === 1) return arr[0];
+  const idx = (arr.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  return lo === hi ? arr[lo] : arr[lo] + (arr[hi] - arr[lo]) * (idx - lo);
+}
+
+function validatePrices(rawItems, partQuery, carFilter) {
+  const detectedCar = (carFilter && normalizePersianText(carFilter)) || detectVehicleInText(partQuery) || null;
   const coreKeywords = buildNormalizedKey(partQuery)
     .split(" ")
-    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t));
+    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t) && (!detectedCar || t !== detectedCar.toLowerCase()));
 
   const validCounts = { torob: 0, digikala: 0, basalam: 0 };
   let unavailableOrZeroRemoved = 0;
@@ -229,17 +263,39 @@ function validatePrices(rawItems, partQuery) {
       continue;
     }
     const priceToman = raw.currency === "IRR" ? Math.round(raw.rawPrice / 10) : Math.round(raw.rawPrice);
-    if (priceToman < 5000) {
+    if (priceToman < 10000) {
       unavailableOrZeroRemoved += 1;
       continue;
     }
+
+    const cleanTitle = raw.title.replaceAll("\u200C", " ").replace(RX_PUNCT, " ").replace(RX_SPACES, " ").trim().toLowerCase();
+    if (BULK_PATTERNS.some((pat) => cleanTitle.includes(pat))) {
+      unavailableOrZeroRemoved += 1;
+      continue;
+    }
+
     if (coreKeywords.length > 0) {
-      const lowerTitle = raw.title.replace(/\u200C/g, " ").toLowerCase();
-      if (!coreKeywords.some((kw) => lowerTitle.includes(kw))) {
+      const matched = coreKeywords.filter((kw) => cleanTitle.includes(kw)).length;
+      const required = coreKeywords.length <= 2 ? coreKeywords.length : Math.ceil(coreKeywords.length * 0.67);
+      if (matched < required) {
         unavailableOrZeroRemoved += 1;
         continue;
       }
     }
+
+    if (detectedCar) {
+      const targetCarClean = detectedCar.replaceAll("\u200C", " ").toLowerCase();
+      const carTokens = targetCarClean.split(" ").filter((t) => t.length >= 2);
+      const hasTargetCar = carTokens.some((ct) => cleanTitle.includes(ct));
+      if (!hasTargetCar) {
+        const otherCar = detectVehicleInText(cleanTitle);
+        if (otherCar && !targetCarClean.includes(otherCar.toLowerCase())) {
+          unavailableOrZeroRemoved += 1;
+          continue;
+        }
+      }
+    }
+
     const key1 = `${raw.providerId}::${raw.url.toLowerCase()}`;
     const key2 = `${raw.providerId}::${raw.title.toLowerCase()}::${priceToman}`;
     if (seen.has(key1) || seen.has(key2)) {
@@ -279,9 +335,20 @@ function validatePrices(rawItems, partQuery) {
     };
   }
 
-  const initialMean = candidates.reduce((s, i) => s + i.priceToman, 0) / candidates.length;
-  const cutoff = initialMean * 0.35;
-  const cleaned = candidates.filter((i) => i.priceToman >= cutoff);
+  candidates.sort((a, b) => a.priceToman - b.priceToman);
+  const initialPrices = candidates.map((c) => c.priceToman);
+  const initialMean = initialPrices.reduce((s, p) => s + p, 0) / initialPrices.length;
+  const initMed = medianSorted(initialPrices);
+  const q1 = percentileSorted(initialPrices, 0.25);
+  const q3 = percentileSorted(initialPrices, 0.75);
+  const upperCap = candidates.length >= 3 ? Math.max(initMed * 2.6, q3 + 1.5 * Math.max(0, q3 - q1)) : Infinity;
+
+  const withoutUpper = candidates.filter((i) => i.priceToman <= upperCap);
+  const baseList = withoutUpper.length > 0 ? withoutUpper : candidates;
+  const realisticMean = baseList.reduce((s, i) => s + i.priceToman, 0) / baseList.length;
+  const lowerCutoff = Math.max(realisticMean * 0.35, initMed * 0.35);
+
+  const cleaned = baseList.filter((i) => i.priceToman >= lowerCutoff);
   const outliersRemoved = candidates.length - cleaned.length;
 
   if (cleaned.length === 0) {
@@ -302,9 +369,10 @@ function validatePrices(rawItems, partQuery) {
   }
 
   cleaned.sort((a, b) => a.priceToman - b.priceToman);
-  const avg = Math.round(cleaned.reduce((s, i) => s + i.priceToman, 0) / cleaned.length);
-  const mid = Math.floor(cleaned.length / 2);
-  const median = cleaned.length % 2 === 1 ? cleaned[mid].priceToman : Math.round((cleaned[mid - 1].priceToman + cleaned[mid].priceToman) / 2);
+  const finalPrices = cleaned.map((c) => c.priceToman);
+  const median = medianSorted(finalPrices);
+  const avgSlice = finalPrices.length >= 5 ? finalPrices.slice(1, -1) : finalPrices;
+  const avg = Math.round(avgSlice.reduce((s, p) => s + p, 0) / avgSlice.length);
 
   const items = cleaned.map((item) => {
     validCounts[item.providerId] = (validCounts[item.providerId] || 0) + 1;
@@ -318,12 +386,12 @@ function validatePrices(rawItems, partQuery) {
     hasValidPrices: true,
     message: `${items.length} قیمت معتبر پس از اعتبارسنجی یافت شد`,
     stats: {
-      minPriceToman: cleaned[0].priceToman,
+      minPriceToman: finalPrices[0],
       averagePriceToman: avg,
-      maxPriceToman: cleaned[cleaned.length - 1].priceToman,
+      maxPriceToman: finalPrices[finalPrices.length - 1],
       medianPriceToman: median,
       initialMeanBeforeOutliersToman: Math.round(initialMean),
-      outlierThresholdToman: Math.round(cutoff),
+      outlierThresholdToman: Math.round(lowerCutoff),
       validCount: items.length,
     },
     items,
@@ -341,7 +409,7 @@ function validatePrices(rawItems, partQuery) {
 const memoryCache = new Map();
 const TTL_MS = 30 * 60 * 1000;
 
-export default {
+const workerHandler = {
   async fetch(request) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -350,7 +418,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/" && !url.searchParams.has("q")) {
       return Response.json(
-        { ok: true, service: "yadak-nerkh-worker", status: "ready" },
+        { ok: true, service: "yadak-nerkh-worker-v2", status: "ready" },
         { headers: CORS_HEADERS }
       );
     }
@@ -425,7 +493,7 @@ export default {
               rawCount: 0,
               validCount: 0,
               durationMs: Date.now() - t0,
-              message: err?.message || "عدم پاسخ‌گویی منبع",
+              message: sanitizeError(err?.message),
             },
           };
         }
@@ -441,7 +509,7 @@ export default {
       }
     }
 
-    const analysis = validatePrices(rawItems, part);
+    const analysis = validatePrices(rawItems, part, car);
     const reconciledReports = reports.map((rep) => {
       if (rep.status === "error") return rep;
       const valid = analysis.validCounts[rep.providerId] || 0;
@@ -449,7 +517,7 @@ export default {
         ...rep,
         status: valid > 0 ? "ok" : "empty",
         validCount: valid,
-        message: valid > 0 ? `${valid} قیمت معتبر` : "قیمت معتبری پس از فیلتر یافت نشد",
+        message: valid > 0 ? `${valid} قیمت معتبر` : "کالای مرتبط نبود",
       };
     });
 
@@ -490,3 +558,5 @@ export default {
     );
   },
 };
+
+export default workerHandler;

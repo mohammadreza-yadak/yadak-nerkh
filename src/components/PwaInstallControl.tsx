@@ -123,13 +123,13 @@ export function PwaInstallControl() {
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 shrink-0">
       {!isStandalone && (
         <button
           id="pwa-install-button"
           type="button"
           onClick={handleInstallClick}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
           style={{
             backgroundColor: "var(--accent-amber-soft)",
             color: "var(--accent-amber-ink)",
@@ -141,7 +141,7 @@ export function PwaInstallControl() {
           ) : (
             <Smartphone aria-hidden="true" className="h-4 w-4 shrink-0" />
           )}
-          <span>{deferredPrompt ? "نصب اپلیکیشن" : "نصب روی موبایل"}</span>
+          <span>{deferredPrompt ? "نصب برنامه" : "نصب موبایل"}</span>
         </button>
       )}
 
