@@ -28,8 +28,6 @@ const nextConfig: NextConfig = {
         images: { unoptimized: true },
       }
     : {
-        cacheComponents: true,
-        partialPrefetching: true,
         allowedDevOrigins: getLocalNetworkOrigins(),
         async headers() {
           return [

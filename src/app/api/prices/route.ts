@@ -11,6 +11,19 @@ import type { PriceSearchApiResponse } from "@/lib/providers/types";
 
 type CachedPayload = Omit<PriceSearchApiResponse, "cache">;
 
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: CORS_HEADERS,
+  });
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
 
@@ -33,7 +46,10 @@ export async function GET(request: NextRequest) {
       },
       {
         status: 400,
-        headers: { "Cache-Control": "private, no-store" },
+        headers: {
+          ...CORS_HEADERS,
+          "Cache-Control": "private, no-store",
+        },
       }
     );
   }
@@ -64,6 +80,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(responseBody, {
         status: 200,
         headers: {
+          ...CORS_HEADERS,
           "Cache-Control": "private, no-store",
           "X-Price-Cache": "HIT",
         },
@@ -74,7 +91,7 @@ export async function GET(request: NextRequest) {
   const { items: rawItems, reports: initialReports } =
     await fetchFromProviders(combinedQuery);
 
-  const analysis = validateAndAnalyzePrices(rawItems);
+  const analysis = validateAndAnalyzePrices(rawItems, part);
   const finalReports = reconcileProviderReports(
     initialReports,
     analysis.validCountsByProvider
@@ -101,7 +118,6 @@ export async function GET(request: NextRequest) {
   };
 
   // کش ۳۰ دقیقه‌ای زمانی ذخیره می‌شود که حداقل یکی از منابع پاسخ معتبر (حتی خالی) داده باشد
-  // تا در صورت قطع موقت اینترنت کاربر، خطای شبکه تا ۳۰ دقیقه قفل نشود.
   const atLeastOneProviderResponded = finalReports.some(
     (r) => r.status === "ok" || r.status === "empty"
   );
@@ -134,6 +150,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(responseBody, {
     status: 200,
     headers: {
+      ...CORS_HEADERS,
       "Cache-Control": "private, no-store",
       "X-Price-Cache": "MISS",
     },

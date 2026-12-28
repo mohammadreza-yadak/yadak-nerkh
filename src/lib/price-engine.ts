@@ -1,4 +1,4 @@
-import { normalizePersianText } from "./persian";
+import { buildNormalizedCacheKey, normalizePersianText } from "./persian";
 import type {
   CurrencyCode,
   MarketPriceStats,
@@ -9,8 +9,66 @@ import type {
 } from "./providers/types";
 
 export const OUTLIER_MEAN_RATIO_THRESHOLD = 0.35;
+export const MIN_REAL_PART_PRICE_TOMAN = 5000;
 
 export const NO_VALID_PRICE_MESSAGE = "قیمت معتبر یافت نشد";
+
+const PART_STOP_WORDS = new Set([
+  "و",
+  "یا",
+  "به",
+  "از",
+  "با",
+  "برای",
+  "در",
+  "جلو",
+  "عقب",
+  "چپ",
+  "راست",
+  "بالا",
+  "پایین",
+  "کامل",
+  "ست",
+  "جفت",
+  "عدد",
+  "مدل",
+  "طرح",
+  "نوع",
+  "خودرو",
+  "ماشین",
+  "اتومبیل",
+  "اصلی",
+  "اورجینال",
+  "شرکتی",
+  "متفرقه",
+]);
+
+/**
+ * استخراج کلمات کلیدی اصلی نام قطعه جهت حذف نتایج نامرتبط در جستجوی معنایی فروشگاه‌ها
+ */
+export function extractCorePartKeywords(partQuery?: string): string[] {
+  if (!partQuery) return [];
+  const clean = buildNormalizedCacheKey(partQuery);
+  if (!clean) return [];
+
+  const tokens = clean
+    .split(" ")
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2 && !PART_STOP_WORDS.has(t));
+
+  return Array.from(new Set(tokens));
+}
+
+export function doesTitleMatchPartKeywords(
+  normalizedTitle: string,
+  coreKeywords: string[]
+): boolean {
+  if (coreKeywords.length === 0) return true;
+  const comparableTitle = normalizedTitle
+    .replace(/\u200C/g, " ")
+    .toLowerCase();
+  return coreKeywords.some((kw) => comparableTitle.includes(kw));
+}
 
 /**
  * تبدیل دقیق واحد پول به تومان:
@@ -66,15 +124,16 @@ const UNAVAILABLE_TITLE_PATTERNS = [
 
 /**
  * لایه ضدخطا و اعتبارسنجی قیمت:
- * ۱. نرمال‌سازی عنوان فارسی
- * ۲. حذف کالاهای ناموجود، بدون قیمت، قیمت صفر یا لینک نامعتبر
+ * ۱. نرمال‌سازی عنوان فارسی و تطبیق ارتباط عنوان با نام قطعه
+ * ۲. حذف کالاهای ناموجود، بدون قیمت، قیمت صفر یا آگهی‌های صوری زیر ۵٬۰۰۰ تومان
  * ۳. تبدیل دقیق ریال به تومان و یکسان‌سازی واحد نمایش
  * ۴. حذف رکوردهای تکراری
  * ۵. حذف قیمت‌های پرت (Outlier) کمتر از ۳۵ درصد میانگین کل نتایج (پیچ، خار، واشر و...)
  * ۶. قانون عدم خطا: در صورت نبود قیمت معتبر، هیچ عددی تولید نمی‌شود (stats = null)
  */
 export function validateAndAnalyzePrices(
-  rawItems: RawProviderItem[]
+  rawItems: RawProviderItem[],
+  partQueryForRelevance?: string
 ): PriceValidationResult {
   const validCountsByProvider: Record<ProviderId, number> = {
     torob: 0,
@@ -82,6 +141,7 @@ export function validateAndAnalyzePrices(
     basalam: 0,
   };
 
+  const coreKeywords = extractCorePartKeywords(partQueryForRelevance);
   const totalRawItems = rawItems.length;
   let unavailableOrZeroRemoved = 0;
   let duplicatesRemoved = 0;
@@ -110,7 +170,12 @@ export function validateAndAnalyzePrices(
     }
 
     const priceToman = convertToToman(raw.rawPrice, raw.currency);
-    if (priceToman <= 0) {
+    if (priceToman < MIN_REAL_PART_PRICE_TOMAN) {
+      unavailableOrZeroRemoved += 1;
+      continue;
+    }
+
+    if (!doesTitleMatchPartKeywords(normalizedTitle, coreKeywords)) {
       unavailableOrZeroRemoved += 1;
       continue;
     }

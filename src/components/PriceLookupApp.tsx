@@ -5,10 +5,12 @@ import {
   ArrowDownUp,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Filter,
   History,
   RefreshCw,
   Search,
+  Server,
   ShieldCheck,
   TrendingDown,
   TrendingUp,
@@ -31,9 +33,15 @@ import {
   type QuickPartPreset,
   VEHICLE_OPTIONS,
 } from "@/lib/catalog";
-import { executeClientSideStaticLookup } from "@/lib/client-price-lookup";
+import {
+  CUSTOM_BACKEND_STORAGE_KEY,
+  executeClientSideStaticLookup,
+  getSavedBackendOrigin,
+  normalizeBackendOrigin,
+} from "@/lib/client-price-lookup";
 import {
   buildSearchQuery,
+  detectVehicleInPartText,
   englishDigitsToPersian,
   formatToman,
   normalizePersianText,
@@ -161,9 +169,16 @@ export function PriceLookupApp() {
     isError: boolean;
   } | null>(null);
 
-  const [apiResponse, setApiResponse] =
-    useState<PriceSearchApiResponse | null>(null);
+  const [apiResponse, setApiResponse] = useState<
+    (PriceSearchApiResponse & { staticCorsBlocked?: boolean }) | null
+  >(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
+  const [backendUrlInput, setBackendUrlInput] = useState<string>(() =>
+    typeof window !== "undefined" ? getSavedBackendOrigin() : ""
+  );
+  const [backendSavedNotice, setBackendSavedNotice] = useState<string | null>(
+    null
+  );
 
   const [sortMode, setSortMode] = useState<SortMode>("cheapest");
   const [providerFilter, setProviderFilter] = useState<ProviderId | "all">(
@@ -195,6 +210,15 @@ export function PriceLookupApp() {
   const combinedPreview = useMemo(() => {
     return buildSearchQuery(partInput, selectedCar, selectedBrand);
   }, [partInput, selectedCar, selectedBrand]);
+
+  const vehicleOverriddenByText = useMemo(() => {
+    if (!selectedCar || !partInput) return false;
+    const detected = detectVehicleInPartText(partInput);
+    if (!detected) return false;
+    return !normalizePersianText(partInput)
+      .toLowerCase()
+      .includes(normalizePersianText(selectedCar).toLowerCase());
+  }, [partInput, selectedCar]);
 
   const executeLookup = useCallback(
     async (options: {
@@ -228,7 +252,9 @@ export function PriceLookupApp() {
         const isStaticPagesMode =
           process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
 
-        let typedResponse: PriceSearchApiResponse | null = null;
+        let typedResponse:
+          | (PriceSearchApiResponse & { staticCorsBlocked?: boolean })
+          | null = null;
 
         if (!isStaticPagesMode) {
           const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -680,11 +706,18 @@ export function PriceLookupApp() {
                   color: "var(--text-secondary)",
                 }}
               >
-                <div>
-                  <span>عبارت نهایی جستجو: </span>
-                  <strong style={{ color: "var(--text-primary)" }}>
-                    «{combinedPreview}»
-                  </strong>
+                <div className="space-y-0.5">
+                  <div>
+                    <span>عبارت نهایی جستجو: </span>
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      «{combinedPreview}»
+                    </strong>
+                  </div>
+                  {vehicleOverriddenByText && (
+                    <p style={{ color: "var(--accent-amber-ink)" }}>
+                      نام خودرو در متن قطعه تشخیص داده شد؛ از الحاق تکراری فیلتر خودرو جلوگیری شد.
+                    </p>
+                  )}
                 </div>
                 {(selectedCar || selectedBrand) && (
                   <button
@@ -933,7 +966,7 @@ export function PriceLookupApp() {
               <div
                 role="status"
                 aria-live="polite"
-                className="surface-card rounded-2xl p-8 sm:p-10 text-center space-y-3"
+                className="surface-card rounded-2xl p-6 sm:p-9 text-center space-y-4"
               >
                 <div
                   className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl"
@@ -950,13 +983,132 @@ export function PriceLookupApp() {
                 </h3>
 
                 <p
-                  className="mx-auto max-w-lg text-sm"
+                  className="mx-auto max-w-xl text-sm"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  {apiResponse.providers.every((p) => p.status === "error")
-                    ? "در حال حاضر دسترسی شبکه‌ای به سرورهای منابع استعلام برقرار نشد. مطابق قانون عدم خطا، هیچ قیمت تخمینی یا ساختگی نمایش داده نمی‌شود."
-                    : "برای این عبارت، کالای موجود با قیمت معتبر در منابع بررسی‌شده پیدا نشد. نام قطعه را کوتاه‌تر یا عمومی‌تر وارد کنید یا فیلتر برند را تغییر دهید."}
+                  {apiResponse.staticCorsBlocked
+                    ? "هاست استاتیک GitHub Pages سرور بک‌اند ندارد و مرورگر به دلیل قانون امنیتی CORS اجازه استعلام مستقیم از دیجی‌کالا، ترب و باسلام را بدون سرور واسط نمی‌دهد."
+                    : apiResponse.providers.every((p) => p.status === "error")
+                      ? "در حال حاضر دسترسی شبکه‌ای به سرورهای منابع استعلام برقرار نشد. مطابق قانون عدم خطا، هیچ قیمت تخمینی یا ساختگی نمایش داده نمی‌شود."
+                      : "برای این عبارت، کالای موجود با قیمت معتبر در منابع بررسی‌شده پیدا نشد. نام قطعه را کوتاه‌تر یا عمومی‌تر وارد کنید یا فیلتر برند را تغییر دهید."}
                 </p>
+
+                {apiResponse.staticCorsBlocked && (
+                  <div
+                    className="mx-auto max-w-xl rounded-2xl p-4 sm:p-5 text-right space-y-4 border"
+                    style={{
+                      backgroundColor: "var(--bg-surface-subtle)",
+                      borderColor: "var(--border-default)",
+                    }}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <Server
+                        aria-hidden="true"
+                        className="h-5 w-5 shrink-0 mt-0.5"
+                        style={{ color: "var(--accent-amber)" }}
+                      />
+                      <div className="space-y-1 text-xs sm:text-sm">
+                        <p className="font-bold">
+                          راه‌اندازی رایگان سرور بک‌اند Next.js در ۳۰ ثانیه (با همان گیت‌هاب شما):
+                        </p>
+                        <p style={{ color: "var(--text-secondary)" }}>
+                          برخلاف کاتالوگ ثابت فروشگاهی، استعلام زنده قیمت به سرور Next.js نیاز دارد. مخزن گیت‌هاب شما آماده است؛ کافی است در Vercel دکمه Import مخزن <code>yadak-nerkh</code> و سپس Deploy را بزنید:
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <a
+                        href="https://vercel.com/new"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold"
+                        style={{
+                          backgroundColor: "var(--brand-primary)",
+                          color: "var(--brand-primary-fg)",
+                        }}
+                      >
+                        <span>ورود با گیت‌هاب و ساخت سرور رایگان در Vercel</span>
+                        <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                      </a>
+                    </div>
+
+                    <div
+                      className="pt-3 border-t space-y-2"
+                      style={{ borderColor: "var(--border-default)" }}
+                    >
+                      <label
+                        htmlFor="custom-backend-url-input"
+                        className="block text-xs font-bold"
+                      >
+                        اتصال آدرس سرور بک‌اند به همین صفحه (اختیاری):
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="custom-backend-url-input"
+                          type="url"
+                          dir="ltr"
+                          value={backendUrlInput}
+                          onChange={(e) => setBackendUrlInput(e.target.value)}
+                          placeholder="https://yadak-nerkh.vercel.app"
+                          className="flex-1 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono"
+                          style={{
+                            backgroundColor: "var(--bg-surface)",
+                            color: "var(--text-primary)",
+                            border: "1px solid var(--border-default)",
+                          }}
+                        />
+                        <button
+                          id="save-backend-url-button"
+                          type="button"
+                          onClick={() => {
+                            const cleanOrigin =
+                              normalizeBackendOrigin(backendUrlInput);
+                            if (!cleanOrigin) {
+                              window.localStorage.removeItem(
+                                CUSTOM_BACKEND_STORAGE_KEY
+                              );
+                              setBackendSavedNotice(
+                                "آدرس سرور بک‌اند پاک شد."
+                              );
+                              return;
+                            }
+                            window.localStorage.setItem(
+                              CUSTOM_BACKEND_STORAGE_KEY,
+                              cleanOrigin
+                            );
+                            setBackendUrlInput(cleanOrigin);
+                            setBackendSavedNotice(
+                              `سرور ${cleanOrigin} ذخیره شد. در حال استعلام مجدد...`
+                            );
+                            void executeLookup({
+                              part: apiResponse.query.part,
+                              car: apiResponse.query.car,
+                              brand: apiResponse.query.brand,
+                              forceRefresh: true,
+                            });
+                          }}
+                          className="rounded-xl px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer"
+                          style={{
+                            backgroundColor: "var(--accent-amber-soft)",
+                            color: "var(--accent-amber-ink)",
+                            border: "1px solid var(--border-default)",
+                          }}
+                        >
+                          ذخیره و استعلام مجدد
+                        </button>
+                      </div>
+                      {backendSavedNotice && (
+                        <p
+                          className="text-xs font-medium"
+                          style={{ color: "var(--price-low-ink)" }}
+                        >
+                          {backendSavedNotice}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <>
@@ -1171,7 +1323,7 @@ export function PriceLookupApp() {
             <strong>یدک‌نرخ</strong> — استعلام رایگان بدون نیاز به کلید API • یکسان‌سازی خودکار به تومان • کش ۳۰ دقیقه‌ای حافظه
           </p>
           <p>
-            آماده نصب به‌صورت PWA روی موبایل در شبکه محلی (<code>0.0.0.0:3000</code>)
+            قابل نصب به‌صورت اپلیکیشن PWA روی موبایل و دسکتاپ
           </p>
         </div>
       </footer>

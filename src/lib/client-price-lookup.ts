@@ -15,12 +15,80 @@ import type {
 } from "@/lib/providers/types";
 import { parseTorobResponse } from "@/lib/providers/torob";
 
+export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v1";
+const DEFAULT_VERCEL_CANDIDATE = "https://yadak-nerkh.vercel.app";
+
 type CachedPayload = Omit<PriceSearchApiResponse, "cache">;
 
 const clientPriceCache = new InMemoryQueryCache<CachedPayload>(
   THIRTY_MINUTES_MS,
   200
 );
+
+export function normalizeBackendOrigin(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(
+      trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? trimmed
+        : `https://${trimmed}`
+    );
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
+export function getSavedBackendOrigin(): string {
+  if (typeof window === "undefined") return "";
+  const envUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+  if (envUrl) {
+    const normalizedEnv = normalizeBackendOrigin(envUrl);
+    if (normalizedEnv) return normalizedEnv;
+  }
+  try {
+    const saved = window.localStorage.getItem(CUSTOM_BACKEND_STORAGE_KEY) ?? "";
+    return normalizeBackendOrigin(saved);
+  } catch {
+    return "";
+  }
+}
+
+async function tryRemoteNextBackend(
+  origin: string,
+  params: URLSearchParams,
+  externalSignal?: AbortSignal
+): Promise<PriceSearchApiResponse | null> {
+  if (!origin) return null;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4800);
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    const res = await fetch(`${origin}/api/prices?${params.toString()}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as PriceSearchApiResponse;
+    if (data && data.ok && Array.isArray(data.providers)) {
+      return data;
+    }
+    return null;
+  } catch (err) {
+    if (externalSignal?.aborted) {
+      throw err;
+    }
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onAbort);
+  }
+}
 
 interface BrowserProviderSpec {
   id: ProviderId;
@@ -73,88 +141,51 @@ const BROWSER_PROVIDERS: readonly BrowserProviderSpec[] = [
   },
 ];
 
-async function fetchJsonInBrowserWithFallback(
+async function fetchDirectBrowserFast(
   targetUrl: string,
   externalSignal?: AbortSignal
 ): Promise<unknown> {
-  // مسیرهای بدون کلید API برای اجرای استاتیک روی GitHub Pages (در صورت بلاک بودن CORS مستقیم)
-  const candidateEndpoints: Array<{
-    url: string;
-    unwrapAllOrigins?: boolean;
-  }> = [
-    { url: targetUrl },
-    {
-      url: `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
-    },
-    {
-      url: `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
-      unwrapAllOrigins: true,
-    },
-    {
-      url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
-    },
-  ];
+  if (externalSignal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
 
-  let lastError: Error = new Error("عدم دسترسی شبکه‌ای به منبع استعلام");
+  const controller = new AbortController();
+  // سقف زمانی کوتاه ۲.۲ ثانیه‌ای در حالت بدون بک‌اند تا هرگز ۱۶ ثانیه معطل نشود
+  const timeoutId = setTimeout(() => controller.abort(), 2200);
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onAbort, { once: true });
 
-  for (const candidate of candidateEndpoints) {
+  try {
+    const res = await fetch(targetUrl, {
+      method: "GET",
+      headers: { Accept: "application/json, text/plain, */*" },
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`کد وضعیت ${res.status}`);
+    }
+
+    const rawText = await res.text();
+    if (!rawText || !rawText.trim()) {
+      throw new Error("پاسخ خالی از منبع");
+    }
+    return JSON.parse(rawText);
+  } catch {
     if (externalSignal?.aborted) {
       throw new DOMException("Aborted", "AbortError");
     }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7500);
-    const onAbort = () => controller.abort();
-    externalSignal?.addEventListener("abort", onAbort, { once: true });
-
-    try {
-      const res = await fetch(candidate.url, {
-        method: "GET",
-        headers: {
-          Accept: "application/json, text/plain, */*",
-        },
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        lastError = new Error(`پاسخ ناموفق سرور (${res.status})`);
-        continue;
-      }
-
-      const rawText = await res.text();
-      if (!rawText || !rawText.trim()) {
-        continue;
-      }
-
-      const parsed = JSON.parse(rawText) as { contents?: string } & Record<
-        string,
-        unknown
-      >;
-      if (candidate.unwrapAllOrigins && typeof parsed?.contents === "string") {
-        return JSON.parse(parsed.contents);
-      }
-
-      return parsed;
-    } catch (err) {
-      if (externalSignal?.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
-      lastError =
-        err instanceof Error
-          ? err
-          : new Error("خطا در دریافت داده در حالت استاتیک");
-    } finally {
-      clearTimeout(timeoutId);
-      externalSignal?.removeEventListener("abort", onAbort);
-    }
+    throw new Error("مسدود توسط CORS مرورگر (نیاز به سرور بک‌اند)");
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onAbort);
   }
-
-  throw lastError;
 }
 
 /**
- * موتور استعلام سمت مرورگر ویژه میزبانی استاتیک (GitHub Pages)
- * از همان لایه اعتبارسنجی، تبدیل ریال به تومان، حذف پرت زیر ۳۵٪ میانگین و کش ۳۰ دقیقه‌ای استفاده می‌کند.
+ * موتور استعلام ویژه میزبانی استاتیک (GitHub Pages):
+ * ۱. ابتدا اگر کاربر سرور بک‌اند Next.js (مثلاً در Vercel یا شبکه محلی) متصل کرده باشد، مستقیم از آن استعلام می‌گیرد.
+ * ۲. در غیر این صورت، بدون مکث ۱۶ ثانیه‌ای روی پراکسی‌های ازکارافتاده، در کمتر از ۲ ثانیه پاسخ شفاف می‌دهد.
  */
 export async function executeClientSideStaticLookup(options: {
   part: string;
@@ -162,11 +193,39 @@ export async function executeClientSideStaticLookup(options: {
   brand: string;
   forceRefresh?: boolean;
   signal?: AbortSignal;
-}): Promise<PriceSearchApiResponse> {
+}): Promise<PriceSearchApiResponse & { staticCorsBlocked?: boolean }> {
   const part = normalizePersianText(options.part);
   const car = normalizePersianText(options.car);
   const brand = normalizePersianText(options.brand);
   const combinedQuery = buildSearchQuery(part, car, brand);
+
+  const params = new URLSearchParams();
+  params.set("q", part);
+  if (car) params.set("car", car);
+  if (brand) params.set("brand", brand);
+  if (options.forceRefresh) params.set("refresh", "1");
+
+  // ۱. بررسی سرور بک‌اند ذخیره‌شده یا آدرس پیش‌فرض Vercel پروژه
+  const savedOrigin = getSavedBackendOrigin();
+  if (savedOrigin) {
+    const remoteResult = await tryRemoteNextBackend(
+      savedOrigin,
+      params,
+      options.signal
+    );
+    if (remoteResult) {
+      return remoteResult;
+    }
+  } else {
+    const autoVercelResult = await tryRemoteNextBackend(
+      DEFAULT_VERCEL_CANDIDATE,
+      params,
+      options.signal
+    );
+    if (autoVercelResult) {
+      return autoVercelResult;
+    }
+  }
 
   if (!options.forceRefresh) {
     const cached = clientPriceCache.get(combinedQuery);
@@ -190,10 +249,7 @@ export async function executeClientSideStaticLookup(options: {
       const startedAt = Date.now();
       try {
         const targetUrl = provider.buildTargetUrl(combinedQuery);
-        const payload = await fetchJsonInBrowserWithFallback(
-          targetUrl,
-          options.signal
-        );
+        const payload = await fetchDirectBrowserFast(targetUrl, options.signal);
         const items = provider.parsePayload(payload);
         const durationMs = Date.now() - startedAt;
         const availableCount = items.filter(
@@ -241,10 +297,11 @@ export async function executeClientSideStaticLookup(options: {
           rawCount: 0,
           validCount: 0,
           durationMs,
+          errorCode: "STATIC_CORS_BLOCKED",
           message:
             err instanceof Error && err.message
               ? err.message
-              : "عدم پاسخ‌گویی منبع",
+              : "مسدود توسط CORS مرورگر",
         };
         return { items: [] as RawProviderItem[], report };
       }
@@ -261,13 +318,17 @@ export async function executeClientSideStaticLookup(options: {
     }
   }
 
-  const analysis = validateAndAnalyzePrices(rawItems);
+  const analysis = validateAndAnalyzePrices(rawItems, part);
   const finalReports = reconcileProviderReports(
     initialReports,
     analysis.validCountsByProvider
   );
 
   const nowIso = new Date().toISOString();
+  const allBlockedByCors =
+    finalReports.length > 0 &&
+    finalReports.every((r) => r.errorCode === "STATIC_CORS_BLOCKED");
+
   const basePayload: CachedPayload = {
     ok: true,
     query: {
@@ -317,5 +378,6 @@ export async function executeClientSideStaticLookup(options: {
   return {
     ...basePayload,
     cache: cacheMeta,
+    staticCorsBlocked: allBlockedByCors,
   };
 }

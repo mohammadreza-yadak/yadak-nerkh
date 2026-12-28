@@ -144,7 +144,8 @@ export function createBasalamProvider(options?: {
         {
           referer: "https://basalam.com/",
           origin: "https://basalam.com",
-          timeoutMs: options?.timeoutMs ?? 8000,
+          timeoutMs: options?.timeoutMs ?? 3200,
+          retries: 1,
           signal,
           fetchImpl: options?.fetchImpl,
         }

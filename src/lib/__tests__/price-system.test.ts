@@ -24,13 +24,17 @@ describe("Persian text & digit normalization", () => {
     );
   });
 
-  it("builds combined search query with car and brand without duplicating existing words", () => {
+  it("builds combined search query with car and brand without duplicating or conflicting vehicles", () => {
     expect(buildSearchQuery("لنت ترمز جلو", "پژو ۴۰۵", "ایساکو")).toBe(
       "لنت ترمز جلو پژو 405 ایساکو"
     );
     // اگر کاربر خودش نام خودرو را در کادر نوشته باشد، دوباره اضافه نمی‌شود
     expect(buildSearchQuery("دیسک و صفحه پرايد", "پراید", "عظام")).toBe(
       "دیسک و صفحه پراید عظام"
+    );
+    // اگر کاربر نام خودروی دیگری (مثلاً نیسان) در متن قطعه گفته باشد، فیلتر خودروی قبلی (مثلاً پراید) تداخل ایجاد نکند
+    expect(buildSearchQuery("دیسک و صفحه نیسان", "پراید", "")).toBe(
+      "دیسک و صفحه نیسان"
     );
   });
 

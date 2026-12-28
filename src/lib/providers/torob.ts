@@ -152,7 +152,8 @@ export function createTorobProvider(options?: {
         {
           referer: "https://torob.com/",
           origin: "https://torob.com",
-          timeoutMs: options?.timeoutMs ?? 8000,
+          timeoutMs: options?.timeoutMs ?? 3200,
+          retries: 0,
           signal,
           fetchImpl: options?.fetchImpl,
         }

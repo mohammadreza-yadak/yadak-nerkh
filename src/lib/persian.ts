@@ -28,6 +28,47 @@ const DIGIT_MAP: Record<string, string> = {
 };
 
 /**
+ * کلمات کلیدی خودروهای رایج بازار ایران جهت جلوگیری از ترکیب دو خودروی متضاد
+ * (مثلاً جلوگیری از ساخت عبارت اشتباه «دیسک و صفحه نیسان پراید»)
+ */
+const KNOWN_VEHICLE_KEYWORDS = [
+  "پراید",
+  "تیبا",
+  "کوییک",
+  "ساینا",
+  "شاهین",
+  "پژو",
+  "405",
+  "206",
+  "207",
+  "پارس",
+  "سمند",
+  "سورن",
+  "دنا",
+  "رانا",
+  "تارا",
+  "ال 90",
+  "ال90",
+  "تندر",
+  "نیسان",
+  "زامیاد",
+  "پیکان",
+  "ام وی ام",
+  "mvm",
+  "جک",
+  "چانگان",
+  "برلیانس",
+  "مزدا",
+  "سراتو",
+  "سانتافه",
+  "اسپورتیج",
+  "اپتیما",
+  "توسان",
+  "النترا",
+  "سوناتا",
+];
+
+/**
  * تبدیل اعداد فارسی و عربی به اعداد انگلیسی (0-9)
  */
 export function persianDigitsToEnglish(input: string): string {
@@ -55,10 +96,7 @@ export function normalizePersianText(input: string): string {
   if (!input) return "";
 
   return persianDigitsToEnglish(input)
-    .replace(/[\u064A\u0649\u0626\uFEF1\uFEF2\uFEF3\uFEF4]/g, (ch) =>
-      ch === "\u0626" ? "\u0626" : "\u06CC"
-    )
-    .replace(/[\u064A\u0649]/g, "\u06CC") // ي / ى -> ی
+    .replace(/[\u064A\u0649\uFEF1\uFEF2\uFEF3\uFEF4]/g, "\u06CC") // ي / ى -> ی
     .replace(/[\u0643\u06AA\uFED9\uFEDA\uFEDB\uFEDC]/g, "\u06A9") // ك -> ک
     .replace(/\u06C0/g, "\u0647\u0654") // ۀ استاندارد
     .replace(/\u0640/g, "") // حذف کشیده (tatweel)
@@ -81,7 +119,26 @@ export function buildNormalizedCacheKey(query: string): string {
 }
 
 /**
- * ساخت عبارت نهایی جستجو از ترکیب نام قطعه + خودرو + برند (بدون تکرار کلمات موجود)
+ * تشخیص اینکه آیا متن نام قطعه خودش شامل نام یک خودرو هست یا خیر
+ */
+export function detectVehicleInPartText(partQuery: string): string | null {
+  const normalized = buildNormalizedCacheKey(partQuery);
+  if (!normalized) return null;
+  const padded = ` ${normalized} `;
+
+  for (const keyword of KNOWN_VEHICLE_KEYWORDS) {
+    const cleanKeyword = keyword.toLowerCase();
+    if (padded.includes(` ${cleanKeyword} `)) {
+      return keyword;
+    }
+  }
+  return null;
+}
+
+/**
+ * ساخت عبارت نهایی جستجو از ترکیب نام قطعه + خودرو + برند
+ * - جلوگیری از تکرار کلمات موجود
+ * - جلوگیری از الحاق خودروی دوم در صورتی که کاربر نام خودرو را در متن قطعه گفته/نوشته باشد
  */
 export function buildSearchQuery(
   partQuery: string,
@@ -99,7 +156,9 @@ export function buildSearchQuery(
 
   if (normalizedCar) {
     const comparableCar = normalizedCar.replace(/\u200C/g, " ").toLowerCase();
-    if (!comparableBase.includes(comparableCar)) {
+    const existingVehicleInPart = detectVehicleInPartText(normalizedPart);
+    // فقط زمانی فیلتر خودرو اضافه شود که متن قطعه خودش نام خودروی دیگری نداشته باشد
+    if (!existingVehicleInPart && !comparableBase.includes(comparableCar)) {
       segments.push(normalizedCar);
     }
   }

@@ -176,7 +176,8 @@ export function createDigikalaProvider(options?: {
         {
           referer: "https://www.digikala.com/",
           origin: "https://www.digikala.com",
-          timeoutMs: options?.timeoutMs ?? 8000,
+          timeoutMs: options?.timeoutMs ?? 3200,
+          retries: 1,
           signal,
           fetchImpl: options?.fetchImpl,
         }
