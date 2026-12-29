@@ -1,0 +1,4 @@
+:HL["/yadak-nerkh/_next/static/chunks/3ip3rleafqvkz.css","style"]
+:HL["/yadak-nerkh/_next/static/media/Vazirmatn_Variable-s.p.3knf6dhh8xxk6.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+1:[["children",{"s":"__PAGE__","h":160}]]
+0:{"b":"QSgwbjT_BbnbtFKe5Nc8g","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
