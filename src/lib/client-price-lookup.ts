@@ -16,9 +16,9 @@ import type {
 } from "@/lib/providers/types";
 import { parseTorobResponse } from "@/lib/providers/torob";
 
-export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v1";
+export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v2";
 export const DEFAULT_CLOUD_WORKER_BACKEND =
-  "https://shy-cherry-3c0f.s-mhmmdreza-akbari.workers.dev";
+  "https://divine-lake-76b1.s-mhmmdreza-akbari.workers.dev";
 
 type CachedPayload = Omit<PriceSearchApiResponse, "cache">;
 

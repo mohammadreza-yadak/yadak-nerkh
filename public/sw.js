@@ -1,4 +1,4 @@
-const CACHE_NAME = "yadak-nerkh-shell-v5";
+const CACHE_NAME = "yadak-nerkh-shell-v6";
 
 function getScopeUrl(relativePath = "") {
   return new URL(relativePath, self.registration.scope).toString();
