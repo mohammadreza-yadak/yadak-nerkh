@@ -254,7 +254,7 @@ async function searchDigikala(query) {
   u.searchParams.set("q", query);
   u.searchParams.set("has_selling_stock", "1");
   u.searchParams.set("page", "1");
-  const payload = await fetchProviderJson(u.toString(), "https://www.digikala.com/", 4200);
+  const payload = await fetchProviderJson(u.toString(), "https://www.digikala.com/", 3000);
   const products = payload?.data?.products || payload?.products || [];
   if (!Array.isArray(products)) throw new Error("تغییر ساختار دیجی‌کالا");
 
@@ -288,7 +288,7 @@ async function searchBasalam(query) {
   u.searchParams.set("dynamicFacets", "true");
   u.searchParams.set("size", "24");
   u.searchParams.set("adsImpressionDisable", "true");
-  const payload = await fetchProviderJson(u.toString(), "https://basalam.com/", 4500);
+  const payload = await fetchProviderJson(u.toString(), "https://basalam.com/", 7500);
   const products = payload?.products || payload?.data?.products;
   if (!Array.isArray(products)) throw new Error("تغییر ساختار باسلام");
 
@@ -321,14 +321,14 @@ async function searchTorob(query) {
   u.searchParams.set("q", query);
   let payload;
   try {
-    payload = await fetchProviderJson(u.toString(), "https://torob.com/", 4200);
+    payload = await fetchProviderJson(u.toString(), "https://torob.com/", 7500);
   } catch (err) {
     if (String(err?.message || "").includes("490") || String(err?.message || "").includes("429")) {
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 350));
       payload = await fetchProviderJson(
         u.toString(),
         "https://torob.com/",
-        4200,
+        7500,
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
       );
     } else {

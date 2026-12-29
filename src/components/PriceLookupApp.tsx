@@ -22,6 +22,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -200,6 +201,21 @@ export function PriceLookupApp() {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const activeAbortRef = useRef<AbortController | null>(null);
+
+  // بیدار کردن بی‌صدای سرور Render به محض باز شدن صفحه (قبل از اینکه کاربر تایپش را تمام کند)
+  useEffect(() => {
+    const origin = getSavedBackendOrigin();
+    if (!origin) return;
+    const controller = new AbortController();
+    fetch(`${origin}/`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    }).catch(() => {
+      // نادیده گرفتن خطای پیش‌گرم‌سازی
+    });
+    return () => controller.abort();
+  }, []);
 
   const saveRecentQuery = useCallback((entry: RecentQueryItem) => {
     try {

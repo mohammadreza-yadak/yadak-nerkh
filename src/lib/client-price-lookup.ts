@@ -153,7 +153,7 @@ async function tryRemoteNextBackend(
   if (!origin) return null;
 
   const isRenderColdStartHost = origin.includes("onrender.com");
-  const firstTimeout = isRenderColdStartHost ? 26000 : 11000;
+  const firstTimeout = isRenderColdStartHost ? 35000 : 11000;
 
   const firstAttempt = await fetchRemoteWorkerAttempt(
     origin,
