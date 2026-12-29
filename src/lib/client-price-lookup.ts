@@ -283,6 +283,23 @@ export async function executeClientSideStaticLookup(options: {
   if (brand) params.set("brand", brand);
   if (options.forceRefresh) params.set("refresh", "1");
 
+  if (!options.forceRefresh) {
+    const cached = clientPriceCache.get(combinedQuery);
+    if (cached) {
+      return {
+        ...cached.value,
+        query: { part, car, brand, combined: combinedQuery },
+        cache: {
+          hit: true,
+          cachedAt: cached.cachedAt,
+          expiresAt: cached.expiresAt,
+          remainingSeconds: cached.remainingSeconds,
+          ttlMinutes: 30,
+        },
+      };
+    }
+  }
+
   // ۱. استعلام مستقیم از Worker کلودفلر متصل به پروژه (یا سرور دلخواه کاربر)
   const savedOrigin = getSavedBackendOrigin();
   const remoteResult = await tryRemoteNextBackend(
@@ -291,6 +308,11 @@ export async function executeClientSideStaticLookup(options: {
     options.signal
   );
   if (remoteResult) {
+    if (remoteResult.hasValidPrices) {
+      const { cache: _ignoredCache, ...cacheable } = remoteResult;
+      void _ignoredCache;
+      clientPriceCache.set(combinedQuery, cacheable, THIRTY_MINUTES_MS);
+    }
     return remoteResult;
   }
 
@@ -301,6 +323,11 @@ export async function executeClientSideStaticLookup(options: {
       options.signal
     );
     if (defaultWorkerResult) {
+      if (defaultWorkerResult.hasValidPrices) {
+        const { cache: _ignoredCache, ...cacheable } = defaultWorkerResult;
+        void _ignoredCache;
+        clientPriceCache.set(combinedQuery, cacheable, THIRTY_MINUTES_MS);
+      }
       return defaultWorkerResult;
     }
   }
@@ -342,23 +369,6 @@ export async function executeClientSideStaticLookup(options: {
       fetchedAt: nowIso,
       staticCorsBlocked: false,
     };
-  }
-
-  if (!options.forceRefresh) {
-    const cached = clientPriceCache.get(combinedQuery);
-    if (cached) {
-      return {
-        ...cached.value,
-        query: { part, car, brand, combined: combinedQuery },
-        cache: {
-          hit: true,
-          cachedAt: cached.cachedAt,
-          expiresAt: cached.expiresAt,
-          remainingSeconds: cached.remainingSeconds,
-          ttlMinutes: 30,
-        },
-      };
-    }
   }
 
   const settled = await Promise.allSettled(

@@ -43,6 +43,9 @@ const PART_STOP_WORDS = new Set([
   "خودرو",
   "ماشین",
   "اتومبیل",
+  "موتور",
+  "ترمز",
+  "وانت",
   "اصلی",
   "اورجینال",
   "شرکتی",
@@ -50,8 +53,10 @@ const PART_STOP_WORDS = new Set([
 ]);
 
 /**
- * پیشوندهای لوازم جانبی کوچک که اگر کاربر خودش نخواسته باشد، باید از نتایج قطعه اصلی حذف شوند.
- * مثلاً وقتی کاربر «دوشاخ کلاچ نیسان» می‌خواهد، «گردگیر دوشاخ کلاچ نیسان» یا «خار دوشاخ کلاچ» نباید کمترین قیمت را خراب کند!
+ * پیشوندهای اقلام فرعی، ابزار یا کیت‌های مرتبط:
+ * در فارسی نام کالای اصلی همیشه در ابتدای عنوان می‌آید؛ پس اگر کاربر «دوشاخ کلاچ نیسان» یا «فیلتر روغن 206»
+ * جستجو کند، اقلامی که با «گردگیر»، «اهرم»، «آچار»، «کیت»، «واشر»، «قاب»، «پکیج» و... شروع می‌شوند
+ * کالای مرتبط/فرعی هستند و حذف می‌شوند (مگر اینکه خود کاربر همان کلمه را جستجو کرده باشد).
  */
 const ACCESSORY_PREFIX_WORDS = [
   "گردگیر",
@@ -68,6 +73,42 @@ const ACCESSORY_PREFIX_WORDS = [
   "برچسب",
   "سوکت",
   "فیش",
+  "اهرم",
+  "دسته اهرم",
+  "آچار",
+  "ابزار",
+  "کیت",
+  "پکیج",
+  "پک",
+  "ست",
+  "مجموعه",
+  "سرویس",
+  "هرزگرد",
+  "سفت کن",
+  "فولی",
+  "ذغال",
+  "آفتامات",
+  "پایه",
+  "براکت",
+  "دیاق",
+  "زه",
+  "فلاپ",
+  "طلق",
+  "شیشه",
+  "پوسته",
+  "مغزی",
+  "شناور",
+  "درپوش",
+  "درب",
+  "مخزن",
+  "شیلنگ",
+  "لوله",
+  "قالپاق",
+  "پره",
+  "لاستیک",
+  "ضربه گیر",
+  "نمدی",
+  "توری",
 ];
 
 /**
@@ -76,30 +117,47 @@ const ACCESSORY_PREFIX_WORDS = [
 const BULK_OR_BUNDLE_PATTERNS = [
   "کارتن",
   "عمده",
-  "بسته 10",
-  "بسته ۱۰",
+  "بسته 3",
+  "بسته ۳",
   "بسته 5",
   "بسته ۵",
   "بسته 6",
   "بسته ۶",
+  "بسته 10",
+  "بسته ۱۰",
   "بسته 12",
   "بسته ۱۲",
-  "10 عددی",
-  "10عدد",
+  "3 عددی",
+  "3عددی",
+  "5 عددی",
+  "5عددی",
+  "5عدد",
   "6 عددی",
+  "6عددی",
+  "10 عددی",
+  "10عددی",
+  "10عدد",
   "12 عددی",
-  "پک کامل تعمیرگاه",
+  "12عددی",
+  "پک کامل",
 ];
 
 /**
- * گروه‌های هم‌ارز املایی در بازار لوازم یدکی ایران (مثلاً دوشاخ = دوشاخه = دو شاخ)
+ * گروه‌های هم‌ارز املایی در بازار لوازم یدکی ایران (مثلاً دوشاخ = دوشاخه، کلاچ = کلاج، واترپمپ = واتر پمپ)
  */
 const PART_SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ["دوشاخ", "دوشاخه", "دو شاخ", "دو شاخه"],
+  ["کلاچ", "کلاج"],
   ["لنت", "لنت ترمز"],
-  ["پلوس", "سرپلوس"],
-  ["کمک", "کمک فنر"],
-  ["تسمه تایم", "تسمه تایمینگ"],
+  ["واترپمپ", "واتر پمپ"],
+  ["سرپلوس", "سر پلوس", "پلوس"],
+  ["سرسیلندر", "سر سیلندر"],
+  ["موجگیر", "موج گیر"],
+  ["گردگیر", "گرد گیر"],
+  ["کمک", "کمک فنر", "کمکفنر"],
+  ["تایم", "تایمینگ"],
+  ["صافی", "فیلتر"],
+  ["کابین", "اتاق"],
   ["استارت", "استارتر"],
   ["دینام", "آلترناتور"],
 ];
@@ -108,29 +166,52 @@ const PART_SYNONYM_GROUPS: readonly (readonly string[])[] = [
  * مترادف‌های نام خودروها در بازار ایران
  */
 const VEHICLE_ALIASES: Record<string, readonly string[]> = {
-  "پراید": ["پراید", "131", "132", "111", "صبا", "نسیم", "سایپا 151"],
+  "پراید": ["پراید", "131", "132", "111", "141", "صبا", "نسیم", "سایپا 151"],
+  "پراید 131": ["پراید", "131", "صبا"],
+  "پراید 132": ["پراید", "132", "صبا"],
+  "پراید 111": ["پراید", "111"],
+  "پراید 141": ["پراید", "141"],
+  "پراید صبا": ["پراید", "صبا", "131"],
+  "پراید وانت": ["پراید", "151", "وانت"],
+  "سایپا 151": ["پراید", "151"],
   "پژو 405": ["405", "پژو 405", "xu7", "glx", "slx"],
   "405": ["405", "پژو 405", "xu7"],
   "پژو 206": ["206", "پژو 206"],
   "206": ["206", "پژو 206"],
   "پژو 207": ["207", "پژو 207"],
   "207": ["207", "پژو 207"],
-  "پژو پارس": ["پارس", "پرشیا"],
+  "پژو پارس": ["پارس", "پرشیا", "405", "xu7"],
+  "پژو پرشیا": ["پارس", "پرشیا", "405"],
   "پارس": ["پارس", "پرشیا"],
+  "پرشیا": ["پارس", "پرشیا"],
+  "پژو": ["پژو", "405", "206", "207", "پارس"],
   "سمند": ["سمند", "سورن", "ef7", "lx"],
+  "سمند سورن": ["سمند", "سورن", "ef7"],
+  "سمند ملی": ["سمند", "ef7", "ملی"],
+  "سمند ef7": ["سمند", "ef7"],
   "تیبا": ["تیبا", "تیبا 2", "تیبا2"],
+  "تیبا 2": ["تیبا", "تیبا 2", "تیبا2"],
+  "تیبا2": ["تیبا", "تیبا 2", "تیبا2"],
   "کوییک": ["کوییک", "کوئیک"],
+  "کوئیک": ["کوییک", "کوئیک"],
   "ساینا": ["ساینا"],
   "شاهین": ["شاهین"],
+  "سهند": ["سهند"],
+  "اطلس": ["اطلس"],
   "دنا": ["دنا"],
   "رانا": ["رانا"],
   "تارا": ["تارا"],
   "ال 90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "ال90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "تندر": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "تندر 90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "تندر90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "نیسان": ["نیسان", "زامیاد"],
+  "نیسان وانت": ["نیسان", "زامیاد"],
+  "نیسان زامیاد": ["نیسان", "زامیاد"],
   "زامیاد": ["نیسان", "زامیاد"],
-  "پیکان": ["پیکان", "آردی", "روآ"],
+  "پیکان": ["پیکان", "آردی", "روآ", "آریسان"],
+  "پیکان وانت": ["پیکان", "وانت", "آردی", "آریسان"],
 };
 
 /**
@@ -189,6 +270,25 @@ export function sanitizeProviderMessage(rawMessage: string): string {
 }
 
 /**
+ * حذف نام فروشگاه از ابتدای عنوان کالا (مثلاً «آنلاین شاپ الماس پور - پمپ بنزین...» -> «پمپ بنزین...»)
+ */
+function stripLeadingShopPrefix(title: string): string {
+  const dashIdx = title.indexOf(" - ");
+  if (dashIdx > 0 && dashIdx < 35) {
+    const prefix = title.slice(0, dashIdx);
+    if (
+      prefix.includes("شاپ") ||
+      prefix.includes("فروشگاه") ||
+      prefix.includes("یدکی") ||
+      prefix.includes("آنلاین")
+    ) {
+      return title.slice(dashIdx + 3).trim();
+    }
+  }
+  return title;
+}
+
+/**
  * استخراج کلمات کلیدی اصلی نام قطعه (بدون نام خودرو و بدون حروف اضافه)
  */
 export function extractCorePartKeywords(partQuery?: string): string[] {
@@ -216,9 +316,18 @@ export function extractCorePartKeywords(partQuery?: string): string[] {
 
 function matchesKeywordOrSynonym(title: string, keyword: string): boolean {
   if (title.includes(keyword)) return true;
+  const titleNoSpace = title.replace(/\s+/g, "");
+  const kwNoSpace = keyword.replace(/\s+/g, "");
+  if (kwNoSpace.length >= 4 && titleNoSpace.includes(kwNoSpace)) {
+    return true;
+  }
   for (const group of PART_SYNONYM_GROUPS) {
     if (group.includes(keyword)) {
-      return group.some((syn) => title.includes(syn));
+      return group.some((syn) => {
+        if (title.includes(syn)) return true;
+        const synNoSpace = syn.replace(/\s+/g, "");
+        return synNoSpace.length >= 4 && titleNoSpace.includes(synNoSpace);
+      });
     }
   }
   return false;
@@ -241,7 +350,10 @@ function titleMatchesTargetVehicle(
 
   // جلوگیری از ورود قطعات شاسی‌بلند نیسان قشقایی/ماکسیما هنگام جستجوی نیسان وانت ایران
   if (
-    (cleanCar === "نیسان" || cleanCar === "زامیاد") &&
+    (cleanCar === "نیسان" ||
+      cleanCar === "نیسان وانت" ||
+      cleanCar === "نیسان زامیاد" ||
+      cleanCar === "زامیاد") &&
     !NISSAN_SUV_EXCLUSIONS.some((ex) => rawQueryClean.includes(ex))
   ) {
     if (NISSAN_SUV_EXCLUSIONS.some((ex) => comparableTitle.includes(ex))) {
@@ -257,7 +369,8 @@ export function isAccessoryPrefixTitle(
   rawPartQuery?: string
 ): boolean {
   if (!rawPartQuery) return false;
-  const comparableTitle = normalizedTitle
+  const withoutShop = stripLeadingShopPrefix(normalizedTitle);
+  const comparableTitle = withoutShop
     .replace(/\u200C/g, " ")
     .replace(/[()،,\-_/]/g, " ")
     .replace(/\s+/g, " ")
@@ -267,7 +380,7 @@ export function isAccessoryPrefixTitle(
 
   for (const acc of ACCESSORY_PREFIX_WORDS) {
     if (!rawQueryClean.includes(acc)) {
-      if (comparableTitle.startsWith(`${acc} `)) {
+      if (comparableTitle.startsWith(`${acc} `) || comparableTitle === acc) {
         return true;
       }
     }
@@ -281,7 +394,8 @@ export function doesTitleMatchQueryStrictly(
   targetVehicle?: string | null,
   rawPartQuery?: string
 ): boolean {
-  const comparableTitle = normalizedTitle
+  const withoutShop = stripLeadingShopPrefix(normalizedTitle);
+  const comparableTitle = withoutShop
     .replace(/\u200C/g, " ")
     .replace(/[()،,\-_/]/g, " ")
     .replace(/\s+/g, " ")
@@ -295,7 +409,17 @@ export function doesTitleMatchQueryStrictly(
     return false;
   }
 
-  // ۳. بررسی تطابق کلمات اصلی قطعه با هم‌ارزی املایی (دوشاخ == دوشاخه)
+  // ۲. اگر کاربر فقط «جلو» خواسته، ست‌های دوتایی «جلو و عقب» حذف شوند (و برعکس)
+  const asksFront = rawQueryClean.includes("جلو");
+  const asksRear = rawQueryClean.includes("عقب");
+  if (asksFront && !asksRear && comparableTitle.includes("جلو و عقب")) {
+    return false;
+  }
+  if (asksRear && !asksFront && comparableTitle.includes("جلو و عقب")) {
+    return false;
+  }
+
+  // ۳. بررسی تطابق کلمات اصلی قطعه با هم‌ارزی املایی (دوشاخ == دوشاخه، واترپمپ == واتر پمپ)
   if (corePartKeywords.length > 0) {
     const matchedCount = corePartKeywords.filter((kw) =>
       matchesKeywordOrSynonym(comparableTitle, kw)

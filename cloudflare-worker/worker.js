@@ -14,61 +14,103 @@ const DIGIT_MAP = {
 };
 
 const KNOWN_VEHICLE_KEYWORDS = [
-  "پراید", "تیبا", "کوییک", "ساینا", "شاهین", "پژو", "405", "206", "207",
-  "پارس", "سمند", "سورن", "دنا", "رانا", "تارا", "ال 90", "ال90", "تندر",
-  "نیسان", "زامیاد", "پیکان", "ام وی ام", "mvm", "جک", "چانگان", "برلیانس", "مزدا",
+  "پژو 405", "پژو 206", "پژو 207", "پژو پارس", "پژو پرشیا",
+  "پراید 131", "پراید 132", "پراید 111", "پراید 141", "پراید صبا", "سایپا 151", "پراید وانت",
+  "تیبا 2", "تیبا2", "تندر 90", "تندر90", "ال 90", "ال90",
+  "نیسان وانت", "نیسان زامیاد", "پیکان وانت",
+  "ام وی ام 315", "ام وی ام 110", "ام وی ام x22", "ام وی ام x33", "ام وی ام",
+  "سمند سورن", "سمند ملی", "سمند ef7",
+  "پراید", "تیبا", "کوییک", "کوئیک", "ساینا", "شاهین", "سهند", "اطلس",
+  "پژو", "405", "206", "207", "پارس", "پرشیا", "سمند", "سورن", "دنا", "رانا", "تارا",
+  "تندر", "نیسان", "زامیاد", "پیکان", "آریسان", "mvm", "جک", "چانگان", "برلیانس", "مزدا",
 ];
 
 const PART_STOP_WORDS = new Set([
   "و", "یا", "به", "از", "با", "برای", "در", "جلو", "عقب", "چپ", "راست",
   "بالا", "پایین", "کامل", "تکی", "تک", "عدد", "مدل", "طرح", "نوع",
-  "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "اصلی", "اورجینال", "شرکتی", "متفرقه",
+  "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "موتور", "ترمز", "وانت",
+  "اصلی", "اورجینال", "شرکتی", "متفرقه",
 ]);
 
 const ACCESSORY_PREFIX_WORDS = [
   "گردگیر", "خار", "واشر", "پین", "پیچ", "مهره", "بست", "اورینگ",
   "کاسه نمد", "قاب", "روکش", "برچسب", "سوکت", "فیش",
+  "اهرم", "دسته اهرم", "آچار", "ابزار", "کیت", "پکیج", "پک", "ست", "مجموعه", "سرویس",
+  "هرزگرد", "سفت کن", "فولی", "ذغال", "آفتامات", "پایه", "براکت", "دیاق",
+  "زه", "فلاپ", "طلق", "شیشه", "پوسته", "مغزی", "شناور", "درپوش", "درب",
+  "مخزن", "شیلنگ", "لوله", "قالپاق", "پره", "لاستیک", "ضربه گیر", "نمدی", "توری",
 ];
 
 const BULK_PATTERNS = [
-  "کارتن", "عمده", "بسته 10", "بسته 5", "بسته 6", "بسته 12",
-  "10 عددی", "10عدد", "6 عددی", "12 عددی", "پک کامل تعمیرگاه",
+  "کارتن", "عمده", "بسته 3", "بسته 5", "بسته 6", "بسته 10", "بسته 12",
+  "3 عددی", "3عددی", "5 عددی", "5عددی", "5عدد", "6 عددی", "6عددی",
+  "10 عددی", "10عددی", "10عدد", "12 عددی", "12عددی", "پک کامل",
 ];
 
 const PART_SYNONYM_GROUPS = [
   ["دوشاخ", "دوشاخه", "دو شاخ", "دو شاخه"],
+  ["کلاچ", "کلاج"],
   ["لنت", "لنت ترمز"],
-  ["پلوس", "سرپلوس"],
-  ["کمک", "کمک فنر"],
-  ["تسمه تایم", "تسمه تایمینگ"],
+  ["واترپمپ", "واتر پمپ"],
+  ["سرپلوس", "سر پلوس", "پلوس"],
+  ["سرسیلندر", "سر سیلندر"],
+  ["موجگیر", "موج گیر"],
+  ["گردگیر", "گرد گیر"],
+  ["کمک", "کمک فنر", "کمکفنر"],
+  ["تایم", "تایمینگ"],
+  ["صافی", "فیلتر"],
+  ["کابین", "اتاق"],
   ["استارت", "استارتر"],
   ["دینام", "آلترناتور"],
 ];
 
 const VEHICLE_ALIASES = {
-  "پراید": ["پراید", "131", "132", "111", "صبا", "نسیم", "سایپا 151"],
+  "پراید": ["پراید", "131", "132", "111", "141", "صبا", "نسیم", "سایپا 151"],
+  "پراید 131": ["پراید", "131", "صبا"],
+  "پراید 132": ["پراید", "132", "صبا"],
+  "پراید 111": ["پراید", "111"],
+  "پراید 141": ["پراید", "141"],
+  "پراید صبا": ["پراید", "صبا", "131"],
+  "پراید وانت": ["پراید", "151", "وانت"],
+  "سایپا 151": ["پراید", "151"],
   "پژو 405": ["405", "پژو 405", "xu7", "glx", "slx"],
   "405": ["405", "پژو 405", "xu7"],
   "پژو 206": ["206", "پژو 206"],
   "206": ["206", "پژو 206"],
   "پژو 207": ["207", "پژو 207"],
   "207": ["207", "پژو 207"],
-  "پژو پارس": ["پارس", "پرشیا"],
+  "پژو پارس": ["پارس", "پرشیا", "405", "xu7"],
+  "پژو پرشیا": ["پارس", "پرشیا", "405"],
   "پارس": ["پارس", "پرشیا"],
+  "پرشیا": ["پارس", "پرشیا"],
+  "پژو": ["پژو", "405", "206", "207", "پارس"],
   "سمند": ["سمند", "سورن", "ef7", "lx"],
+  "سمند سورن": ["سمند", "سورن", "ef7"],
+  "سمند ملی": ["سمند", "ef7", "ملی"],
+  "سمند ef7": ["سمند", "ef7"],
   "تیبا": ["تیبا", "تیبا 2", "تیبا2"],
+  "تیبا 2": ["تیبا", "تیبا 2", "تیبا2"],
+  "تیبا2": ["تیبا", "تیبا 2", "تیبا2"],
   "کوییک": ["کوییک", "کوئیک"],
+  "کوئیک": ["کوییک", "کوئیک"],
   "ساینا": ["ساینا"],
   "شاهین": ["شاهین"],
+  "سهند": ["سهند"],
+  "اطلس": ["اطلس"],
   "دنا": ["دنا"],
   "رانا": ["رانا"],
   "تارا": ["تارا"],
   "ال 90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "ال90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "تندر": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "تندر 90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
+  "تندر90": ["ال 90", "ال90", "تندر", "تندر 90", "تندر90", "l90"],
   "نیسان": ["نیسان", "زامیاد"],
+  "نیسان وانت": ["نیسان", "زامیاد"],
+  "نیسان زامیاد": ["نیسان", "زامیاد"],
   "زامیاد": ["نیسان", "زامیاد"],
-  "پیکان": ["پیکان", "آردی", "روآ"],
+  "پیکان": ["پیکان", "آردی", "روآ", "آریسان"],
+  "پیکان وانت": ["پیکان", "وانت", "آردی", "آریسان"],
 };
 
 const NISSAN_SUV_EXCLUSIONS = [
@@ -153,23 +195,41 @@ function sanitizeError(msg) {
   return s.length > 48 ? `${s.slice(0, 45)}…` : (s || "عدم پاسخ‌گویی منبع");
 }
 
-async function fetchProviderJson(url, referer, origin, timeoutMs = 4200) {
+function stripLeadingShopPrefix(title) {
+  const dashIdx = title.indexOf(" - ");
+  if (dashIdx > 0 && dashIdx < 35) {
+    const prefix = title.slice(0, dashIdx);
+    if (
+      prefix.includes("شاپ") ||
+      prefix.includes("فروشگاه") ||
+      prefix.includes("یدکی") ||
+      prefix.includes("آنلاین")
+    ) {
+      return title.slice(dashIdx + 3).trim();
+    }
+  }
+  return title;
+}
+
+async function fetchProviderJson(url, referer, timeoutMs = 4500, userAgent) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers = {
+      "User-Agent": userAgent || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7",
+    };
+    if (referer) {
+      headers["Referer"] = referer;
+    }
     const res = await fetch(url, {
       method: "GET",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": referer,
-        "Origin": origin,
-      },
+      headers,
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(res.status === 403 || res.status === 429 ? "محدودیت فایروال منبع" : `کد خطا ${res.status}`);
+      throw new Error(res.status === 403 || res.status === 429 || res.status === 490 ? `محدودیت فایروال منبع (${res.status})` : `کد خطا ${res.status}`);
     }
     const text = await res.text();
     const trimmed = text.trimStart();
@@ -187,7 +247,7 @@ async function searchDigikala(query) {
   u.searchParams.set("q", query);
   u.searchParams.set("has_selling_stock", "1");
   u.searchParams.set("page", "1");
-  const payload = await fetchProviderJson(u.toString(), "https://www.digikala.com/", "https://www.digikala.com");
+  const payload = await fetchProviderJson(u.toString(), "https://www.digikala.com/", 4200);
   const products = payload?.data?.products || payload?.products || [];
   if (!Array.isArray(products)) throw new Error("تغییر ساختار دیجی‌کالا");
 
@@ -221,7 +281,7 @@ async function searchBasalam(query) {
   u.searchParams.set("dynamicFacets", "true");
   u.searchParams.set("size", "24");
   u.searchParams.set("adsImpressionDisable", "true");
-  const payload = await fetchProviderJson(u.toString(), "https://basalam.com/", "https://basalam.com");
+  const payload = await fetchProviderJson(u.toString(), "https://basalam.com/", 4500);
   const products = payload?.products || payload?.data?.products;
   if (!Array.isArray(products)) throw new Error("تغییر ساختار باسلام");
 
@@ -252,7 +312,22 @@ async function searchTorob(query) {
   u.searchParams.set("sort", "popularity");
   u.searchParams.set("size", "24");
   u.searchParams.set("q", query);
-  const payload = await fetchProviderJson(u.toString(), "https://torob.com/", "https://torob.com", 3500);
+  let payload;
+  try {
+    payload = await fetchProviderJson(u.toString(), "https://torob.com/", 4200);
+  } catch (err) {
+    if (String(err?.message || "").includes("490") || String(err?.message || "").includes("429")) {
+      await new Promise((r) => setTimeout(r, 250));
+      payload = await fetchProviderJson(
+        u.toString(),
+        "https://torob.com/",
+        4200,
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+      );
+    } else {
+      throw err;
+    }
+  }
   const results = payload?.results || payload?.data?.results;
   if (!Array.isArray(results)) throw new Error("تغییر ساختار ترب");
 
@@ -296,9 +371,16 @@ function percentileSorted(arr, p) {
 
 function matchesKeywordOrSynonym(cleanTitle, keyword) {
   if (cleanTitle.includes(keyword)) return true;
+  const titleNoSpace = cleanTitle.replaceAll(" ", "");
+  const kwNoSpace = keyword.replaceAll(" ", "");
+  if (kwNoSpace.length >= 4 && titleNoSpace.includes(kwNoSpace)) return true;
   for (const group of PART_SYNONYM_GROUPS) {
     if (group.includes(keyword)) {
-      return group.some((syn) => cleanTitle.includes(syn));
+      return group.some((syn) => {
+        if (cleanTitle.includes(syn)) return true;
+        const synNoSpace = syn.replaceAll(" ", "");
+        return synNoSpace.length >= 4 && titleNoSpace.includes(synNoSpace);
+      });
     }
   }
   return false;
@@ -311,7 +393,7 @@ function matchesTargetVehicle(cleanTitle, targetCar, rawQueryClean) {
     return false;
   }
   if (
-    (cleanCar === "نیسان" || cleanCar === "زامیاد") &&
+    (cleanCar === "نیسان" || cleanCar === "نیسان وانت" || cleanCar === "نیسان زامیاد" || cleanCar === "زامیاد") &&
     !NISSAN_SUV_EXCLUSIONS.some((ex) => rawQueryClean.includes(ex))
   ) {
     if (NISSAN_SUV_EXCLUSIONS.some((ex) => cleanTitle.includes(ex))) {
@@ -351,10 +433,11 @@ function validatePrices(rawItems, partQuery, carFilter) {
       continue;
     }
 
-    const cleanTitle = raw.title.replaceAll("\u200C", " ").replace(RX_PUNCT, " ").replace(RX_SPACES, " ").trim().toLowerCase();
+    const withoutShop = stripLeadingShopPrefix(raw.title);
+    const cleanTitle = withoutShop.replaceAll("\u200C", " ").replace(RX_PUNCT, " ").replace(RX_SPACES, " ").trim().toLowerCase();
 
     const isAccessoryPrefix = ACCESSORY_PREFIX_WORDS.some(
-      (acc) => !rawQueryClean.includes(acc) && cleanTitle.startsWith(`${acc} `)
+      (acc) => !rawQueryClean.includes(acc) && (cleanTitle.startsWith(`${acc} `) || cleanTitle === acc)
     );
     if (isAccessoryPrefix) {
       accessoryOutliersRemoved += 1;
@@ -362,6 +445,13 @@ function validatePrices(rawItems, partQuery, carFilter) {
     }
 
     if (BULK_PATTERNS.some((pat) => cleanTitle.includes(pat))) {
+      unavailableOrZeroRemoved += 1;
+      continue;
+    }
+
+    const asksFront = rawQueryClean.includes("جلو");
+    const asksRear = rawQueryClean.includes("عقب");
+    if ((asksFront && !asksRear && cleanTitle.includes("جلو و عقب")) || (asksRear && !asksFront && cleanTitle.includes("جلو و عقب"))) {
       unavailableOrZeroRemoved += 1;
       continue;
     }
