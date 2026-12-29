@@ -4,8 +4,8 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install --no-audit --no-fund && npm run build
-    startCommand: npx next start -H 0.0.0.0 -p ${PORT:-3000}
+    buildCommand: echo "Zero-dependency API ready"
+    startCommand: node render-server.mjs
     envVars:
       - key: NODE_VERSION
         value: 22.12.0
