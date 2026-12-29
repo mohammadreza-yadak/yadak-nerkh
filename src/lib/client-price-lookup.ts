@@ -16,8 +16,10 @@ import type {
 } from "@/lib/providers/types";
 import { parseTorobResponse } from "@/lib/providers/torob";
 
-export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v2";
+export const CUSTOM_BACKEND_STORAGE_KEY = "yadak-nerkh-backend-url-v3";
 export const DEFAULT_CLOUD_WORKER_BACKEND =
+  "https://yadak-nerkh-tuk4.onrender.com";
+export const FALLBACK_CLOUD_WORKER_BACKEND =
   "https://divine-lake-76b1.s-mhmmdreza-akbari.workers.dev";
 
 type CachedPayload = Omit<PriceSearchApiResponse, "cache">;
@@ -268,10 +270,82 @@ async function fetchDirectBrowserFast(
   }
 }
 
+function mergeBackendResponses(
+  primary: PriceSearchApiResponse,
+  secondary: PriceSearchApiResponse,
+  part: string,
+  car: string
+): PriceSearchApiResponse {
+  const improvedProviderIds = new Set<ProviderId>();
+  const mergedProviders = primary.providers.map((p) => {
+    if (p.status !== "error") return p;
+    const secProv = secondary.providers.find(
+      (sp) => sp.providerId === p.providerId
+    );
+    if (secProv && secProv.status === "ok" && secProv.validCount > 0) {
+      improvedProviderIds.add(p.providerId);
+      return secProv;
+    }
+    return p;
+  });
+
+  if (improvedProviderIds.size === 0) {
+    return primary;
+  }
+
+  const secondaryNewItems = secondary.items.filter((it) =>
+    improvedProviderIds.has(it.providerId)
+  );
+  const combinedRaw: RawProviderItem[] = [
+    ...primary.items,
+    ...secondaryNewItems,
+  ].map((item) => ({
+    id: item.id,
+    title: item.title,
+    rawPrice: item.priceToman,
+    currency: "IRT" as const,
+    isAvailable: true,
+    url: item.url,
+    providerId: item.providerId,
+    providerName: item.providerName,
+    sellerName: item.sellerName,
+    imageUrl: item.imageUrl,
+  }));
+
+  const revalidated = validateAndAnalyzePrices(combinedRaw, part, car);
+
+  return {
+    ...primary,
+    hasValidPrices: revalidated.hasValidPrices,
+    message: revalidated.message,
+    stats: revalidated.stats,
+    items: revalidated.items,
+    filtering: {
+      totalRawItems:
+        (primary.filtering?.totalRawItems ?? primary.items.length) +
+        secondaryNewItems.length,
+      unavailableOrZeroRemoved:
+        (primary.filtering?.unavailableOrZeroRemoved ?? 0) +
+        revalidated.filtering.unavailableOrZeroRemoved,
+      duplicatesRemoved:
+        (primary.filtering?.duplicatesRemoved ?? 0) +
+        revalidated.filtering.duplicatesRemoved,
+      outliersRemoved:
+        (primary.filtering?.outliersRemoved ?? 0) +
+        revalidated.filtering.outliersRemoved,
+      outlierRatioThreshold: 0.35,
+    },
+    providers: reconcileProviderReports(
+      mergedProviders,
+      revalidated.validCountsByProvider
+    ),
+  };
+}
+
 /**
  * موتور استعلام ویژه میزبانی استاتیک (GitHub Pages):
- * ۱. ابتدا اگر کاربر سرور بک‌اند Next.js (مثلاً در Vercel یا شبکه محلی) متصل کرده باشد، مستقیم از آن استعلام می‌گیرد.
- * ۲. در غیر این صورت، بدون مکث ۱۶ ثانیه‌ای روی پراکسی‌های ازکارافتاده، در کمتر از ۲ ثانیه پاسخ شفاف می‌دهد.
+ * ۱. ابتدا از سرور Render (منطقه آمریکا) استعلام می‌گیرد.
+ * ۲. اگر ترب روی سرور اول به محدودیت ۴۹۰ خورد، به‌صورت خودکار ترب را از سرور دوم (Cloudflare Worker) می‌گیرد و ترکیب می‌کند.
  */
 export async function executeClientSideStaticLookup(options: {
   part: string;
@@ -308,14 +382,40 @@ export async function executeClientSideStaticLookup(options: {
     }
   }
 
-  // ۱. استعلام مستقیم از Worker کلودفلر متصل به پروژه (یا سرور دلخواه کاربر)
+  // ۱. استعلام مستقیم از سرور اصلی (Render آمریکا)
   const savedOrigin = getSavedBackendOrigin();
-  const remoteResult = await tryRemoteNextBackend(
+  let remoteResult = await tryRemoteNextBackend(
     savedOrigin,
     params,
     options.signal
   );
+
   if (remoteResult) {
+    // اگر ترب روی سرور اول محدودیت ۴۹۰ خورد، به‌طور خودکار از سرور دوم (Cloudflare) هم می‌گیرد و ترکیب می‌کند
+    const torobFailedOnPrimary = remoteResult.providers.some(
+      (p) => p.providerId === "torob" && p.status === "error"
+    );
+    if (
+      torobFailedOnPrimary &&
+      savedOrigin !== FALLBACK_CLOUD_WORKER_BACKEND &&
+      !options.signal?.aborted
+    ) {
+      const secondaryResult = await fetchRemoteWorkerAttempt(
+        FALLBACK_CLOUD_WORKER_BACKEND,
+        params,
+        8500,
+        options.signal
+      );
+      if (secondaryResult) {
+        remoteResult = mergeBackendResponses(
+          remoteResult,
+          secondaryResult,
+          part,
+          car
+        );
+      }
+    }
+
     if (remoteResult.hasValidPrices) {
       const { cache: _ignoredCache, ...cacheable } = remoteResult;
       void _ignoredCache;
@@ -324,19 +424,19 @@ export async function executeClientSideStaticLookup(options: {
     return remoteResult;
   }
 
-  if (savedOrigin !== DEFAULT_CLOUD_WORKER_BACKEND) {
-    const defaultWorkerResult = await tryRemoteNextBackend(
-      DEFAULT_CLOUD_WORKER_BACKEND,
+  if (savedOrigin !== FALLBACK_CLOUD_WORKER_BACKEND) {
+    const fallbackWorkerResult = await tryRemoteNextBackend(
+      FALLBACK_CLOUD_WORKER_BACKEND,
       params,
       options.signal
     );
-    if (defaultWorkerResult) {
-      if (defaultWorkerResult.hasValidPrices) {
-        const { cache: _ignoredCache, ...cacheable } = defaultWorkerResult;
+    if (fallbackWorkerResult) {
+      if (fallbackWorkerResult.hasValidPrices) {
+        const { cache: _ignoredCache, ...cacheable } = fallbackWorkerResult;
         void _ignoredCache;
         clientPriceCache.set(combinedQuery, cacheable, THIRTY_MINUTES_MS);
       }
-      return defaultWorkerResult;
+      return fallbackWorkerResult;
     }
   }
 
