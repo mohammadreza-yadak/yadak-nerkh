@@ -43,8 +43,6 @@ const PART_STOP_WORDS = new Set([
   "خودرو",
   "ماشین",
   "اتومبیل",
-  "موتور",
-  "ترمز",
   "وانت",
   "اصلی",
   "اورجینال",
@@ -55,7 +53,7 @@ const PART_STOP_WORDS = new Set([
 /**
  * پیشوندهای اقلام فرعی، ابزار یا کیت‌های مرتبط:
  * در فارسی نام کالای اصلی همیشه در ابتدای عنوان می‌آید؛ پس اگر کاربر «دوشاخ کلاچ نیسان» یا «فیلتر روغن 206»
- * جستجو کند، اقلامی که با «گردگیر»، «اهرم»، «آچار»، «کیت»، «واشر»، «قاب»، «پکیج» و... شروع می‌شوند
+ * جستجو کند، اقلامی که با «گردگیر»، «اهرم»، «آچار»، «کیت»، «واشر»، «قاب»، «دسته سیم»، «دنده» و... شروع می‌شوند
  * کالای مرتبط/فرعی هستند و حذف می‌شوند (مگر اینکه خود کاربر همان کلمه را جستجو کرده باشد).
  */
 const ACCESSORY_PREFIX_WORDS = [
@@ -75,6 +73,8 @@ const ACCESSORY_PREFIX_WORDS = [
   "فیش",
   "اهرم",
   "دسته اهرم",
+  "دسته سیم",
+  "دنده",
   "آچار",
   "ابزار",
   "کیت",
@@ -110,6 +110,37 @@ const ACCESSORY_PREFIX_WORDS = [
   "نمدی",
   "توری",
 ];
+
+/**
+ * اسامی عام قطعات که به تنهایی مبهم‌اند و حتماً باید همراه کلمه دوم خود به‌صورت چسبیده در عنوان بیایند:
+ * مثلاً در «دسته موتور»، عنوان «دسته سیم محفظه موتور» نباید تطابق بگیرد!
+ * یا در «زنجیر موتور»، عنوان «زنجیر چرخ» نباید تطابق بگیرد!
+ */
+const GENERIC_COMPOUND_HEADS = new Set([
+  "دسته",
+  "زنجیر",
+  "تسمه",
+  "فیلتر",
+  "صافی",
+  "پمپ",
+  "سنسور",
+  "سیم",
+  "چراغ",
+  "سپر",
+  "شیشه",
+  "کاسه",
+  "مخزن",
+  "رادیاتور",
+  "دنده",
+  "میل",
+  "شیر",
+  "کلید",
+  "لوله",
+  "شیلنگ",
+  "روغن",
+  "واشر",
+  "پایه",
+]);
 
 /**
  * کلمات کلیدی که نشان‌دهنده بسته عمده، کارتن، یا کیت چندتایی گران‌قیمت هستند
@@ -149,6 +180,7 @@ const PART_SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ["دوشاخ", "دوشاخه", "دو شاخ", "دو شاخه"],
   ["کلاچ", "کلاج"],
   ["لنت", "لنت ترمز"],
+  ["شمع", "شمع موتور", "شمع خودرو"],
   ["واترپمپ", "واتر پمپ"],
   ["سرپلوس", "سر پلوس", "پلوس"],
   ["سرسیلندر", "سر سیلندر"],
@@ -409,33 +441,83 @@ export function doesTitleMatchQueryStrictly(
     return false;
   }
 
-  // ۲. اگر کاربر فقط «جلو» خواسته، ست‌های دوتایی «جلو و عقب» حذف شوند (و برعکس)
+  // ۲. اگر کاربر فقط «جلو» خواسته، ست‌های دوتایی «جلو و عقب» یا «به همراه لنت عقب» حذف شوند
   const asksFront = rawQueryClean.includes("جلو");
   const asksRear = rawQueryClean.includes("عقب");
-  if (asksFront && !asksRear && comparableTitle.includes("جلو و عقب")) {
+  if (
+    asksFront &&
+    !asksRear &&
+    (comparableTitle.includes("جلو و عقب") ||
+      comparableTitle.includes("به همراه لنت") ||
+      comparableTitle.includes("و لنت عقب"))
+  ) {
     return false;
   }
   if (asksRear && !asksFront && comparableTitle.includes("جلو و عقب")) {
     return false;
   }
 
-  // ۳. بررسی تطابق کلمات اصلی قطعه با هم‌ارزی املایی (دوشاخ == دوشاخه، واترپمپ == واتر پمپ)
+  // ۳. الزام تطابق عبارت چسبیده برای اسامی عام دوکلمه‌ای (مثل «دسته موتور» در برابر «دسته سیم موتور»، «زنجیر موتور» در برابر «زنجیر چرخ»)
+  if (
+    corePartKeywords.length >= 2 &&
+    GENERIC_COMPOUND_HEADS.has(corePartKeywords[0])
+  ) {
+    const head = corePartKeywords[0];
+    const second = corePartKeywords[1];
+    const headSyns =
+      PART_SYNONYM_GROUPS.find((g) => g.includes(head)) ?? [head];
+    const secondSyns =
+      PART_SYNONYM_GROUPS.find((g) => g.includes(second)) ?? [second];
+    const titleNoSpace = comparableTitle.replace(/\s+/g, "");
+
+    let hasAdjacentPhrase = false;
+    for (const h of headSyns) {
+      for (const s of secondSyns) {
+        if (
+          comparableTitle.includes(`${h} ${s}`) ||
+          titleNoSpace.includes(`${h}${s}`.replace(/\s+/g, ""))
+        ) {
+          hasAdjacentPhrase = true;
+          break;
+        }
+      }
+      if (hasAdjacentPhrase) break;
+    }
+    if (!hasAdjacentPhrase) {
+      return false;
+    }
+  }
+
+  // ۴. بررسی تطابق کلمات اصلی قطعه با هم‌ارزی املایی (دوشاخ == دوشاخه، واترپمپ == واتر پمپ، شمع موتور == شمع، لنت ترمز == لنت)
   if (corePartKeywords.length > 0) {
-    const matchedCount = corePartKeywords.filter((kw) =>
+    const effectiveKeywords = corePartKeywords.filter((kw, idx) => {
+      if (kw === "موتور" && idx > 0 && corePartKeywords[idx - 1] === "شمع") {
+        return false;
+      }
+      if (kw === "ترمز" && idx > 0 && corePartKeywords[idx - 1] === "لنت") {
+        return false;
+      }
+      return true;
+    });
+
+    const keywordsToCheck =
+      effectiveKeywords.length > 0 ? effectiveKeywords : corePartKeywords;
+
+    const matchedCount = keywordsToCheck.filter((kw) =>
       matchesKeywordOrSynonym(comparableTitle, kw)
     ).length;
 
     const requiredMatches =
-      corePartKeywords.length <= 2
-        ? corePartKeywords.length
-        : Math.ceil(corePartKeywords.length * 0.67);
+      keywordsToCheck.length <= 2
+        ? keywordsToCheck.length
+        : Math.ceil(keywordsToCheck.length * 0.67);
 
     if (matchedCount < requiredMatches) {
       return false;
     }
   }
 
-  // ۴. الزام حضور نام خودرو در عنوان کالا (اگر کاربر خودرو مشخص کرده باشد)
+  // ۵. الزام حضور نام خودرو در عنوان کالا (اگر کاربر خودرو مشخص کرده باشد)
   if (targetVehicle) {
     if (!titleMatchesTargetVehicle(comparableTitle, targetVehicle, rawQueryClean)) {
       return false;

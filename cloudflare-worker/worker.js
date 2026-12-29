@@ -28,18 +28,24 @@ const KNOWN_VEHICLE_KEYWORDS = [
 const PART_STOP_WORDS = new Set([
   "و", "یا", "به", "از", "با", "برای", "در", "جلو", "عقب", "چپ", "راست",
   "بالا", "پایین", "کامل", "تکی", "تک", "عدد", "مدل", "طرح", "نوع",
-  "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "موتور", "ترمز", "وانت",
+  "مناسب", "مخصوص", "خودرو", "ماشین", "اتومبیل", "وانت",
   "اصلی", "اورجینال", "شرکتی", "متفرقه",
 ]);
 
 const ACCESSORY_PREFIX_WORDS = [
   "گردگیر", "خار", "واشر", "پین", "پیچ", "مهره", "بست", "اورینگ",
   "کاسه نمد", "قاب", "روکش", "برچسب", "سوکت", "فیش",
-  "اهرم", "دسته اهرم", "آچار", "ابزار", "کیت", "پکیج", "پک", "ست", "مجموعه", "سرویس",
+  "اهرم", "دسته اهرم", "دسته سیم", "دنده", "آچار", "ابزار", "کیت", "پکیج", "پک", "ست", "مجموعه", "سرویس",
   "هرزگرد", "سفت کن", "فولی", "ذغال", "آفتامات", "پایه", "براکت", "دیاق",
   "زه", "فلاپ", "طلق", "شیشه", "پوسته", "مغزی", "شناور", "درپوش", "درب",
   "مخزن", "شیلنگ", "لوله", "قالپاق", "پره", "لاستیک", "ضربه گیر", "نمدی", "توری",
 ];
+
+const GENERIC_COMPOUND_HEADS = new Set([
+  "دسته", "زنجیر", "تسمه", "فیلتر", "صافی", "پمپ", "سنسور", "سیم",
+  "چراغ", "سپر", "شیشه", "کاسه", "مخزن", "رادیاتور", "دنده", "میل",
+  "شیر", "کلید", "لوله", "شیلنگ", "روغن", "واشر", "پایه",
+]);
 
 const BULK_PATTERNS = [
   "کارتن", "عمده", "بسته 3", "بسته 5", "بسته 6", "بسته 10", "بسته 12",
@@ -51,6 +57,7 @@ const PART_SYNONYM_GROUPS = [
   ["دوشاخ", "دوشاخه", "دو شاخ", "دو شاخه"],
   ["کلاچ", "کلاج"],
   ["لنت", "لنت ترمز"],
+  ["شمع", "شمع موتور", "شمع خودرو"],
   ["واترپمپ", "واتر پمپ"],
   ["سرپلوس", "سر پلوس", "پلوس"],
   ["سرسیلندر", "سر سیلندر"],
@@ -451,14 +458,49 @@ function validatePrices(rawItems, partQuery, carFilter) {
 
     const asksFront = rawQueryClean.includes("جلو");
     const asksRear = rawQueryClean.includes("عقب");
-    if ((asksFront && !asksRear && cleanTitle.includes("جلو و عقب")) || (asksRear && !asksFront && cleanTitle.includes("جلو و عقب"))) {
+    if (
+      (asksFront &&
+        !asksRear &&
+        (cleanTitle.includes("جلو و عقب") ||
+          cleanTitle.includes("به همراه لنت") ||
+          cleanTitle.includes("و لنت عقب"))) ||
+      (asksRear && !asksFront && cleanTitle.includes("جلو و عقب"))
+    ) {
       unavailableOrZeroRemoved += 1;
       continue;
     }
 
+    if (coreKeywords.length >= 2 && GENERIC_COMPOUND_HEADS.has(coreKeywords[0])) {
+      const head = coreKeywords[0];
+      const second = coreKeywords[1];
+      const headSyns = PART_SYNONYM_GROUPS.find((g) => g.includes(head)) || [head];
+      const secondSyns = PART_SYNONYM_GROUPS.find((g) => g.includes(second)) || [second];
+      const titleNoSpace = cleanTitle.replaceAll(" ", "");
+      let hasAdjacent = false;
+      for (const h of headSyns) {
+        for (const s of secondSyns) {
+          if (cleanTitle.includes(`${h} ${s}`) || titleNoSpace.includes(`${h}${s}`.replaceAll(" ", ""))) {
+            hasAdjacent = true;
+            break;
+          }
+        }
+        if (hasAdjacent) break;
+      }
+      if (!hasAdjacent) {
+        unavailableOrZeroRemoved += 1;
+        continue;
+      }
+    }
+
     if (coreKeywords.length > 0) {
-      const matched = coreKeywords.filter((kw) => matchesKeywordOrSynonym(cleanTitle, kw)).length;
-      const required = coreKeywords.length <= 2 ? coreKeywords.length : Math.ceil(coreKeywords.length * 0.67);
+      const effectiveKeywords = coreKeywords.filter((kw, idx) => {
+        if (kw === "موتور" && idx > 0 && coreKeywords[idx - 1] === "شمع") return false;
+        if (kw === "ترمز" && idx > 0 && coreKeywords[idx - 1] === "لنت") return false;
+        return true;
+      });
+      const keywordsToCheck = effectiveKeywords.length > 0 ? effectiveKeywords : coreKeywords;
+      const matched = keywordsToCheck.filter((kw) => matchesKeywordOrSynonym(cleanTitle, kw)).length;
+      const required = keywordsToCheck.length <= 2 ? keywordsToCheck.length : Math.ceil(keywordsToCheck.length * 0.67);
       if (matched < required) {
         unavailableOrZeroRemoved += 1;
         continue;

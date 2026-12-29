@@ -311,6 +311,111 @@ describe("Currency conversion, unavailable filtering, and <35% outlier removal",
     expect(result.stats?.minPriceToman).toBe(597500);
     expect(result.stats?.maxPriceToman).toBe(1200000);
   });
+
+  it("rejects 'دسته سیم موتور نیسان' for 'دسته موتور نیسان' and 'زنجیر چرخ / دنده تایم' for 'زنجیر موتور نیسان'", () => {
+    const wiringHarnesses: RawProviderItem[] = [
+      {
+        id: "bs:w1",
+        title: "دسته سیم محفظه موتور نیسان (کد 24012IA002) برند دناکو",
+        rawPrice: 100171000,
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/w1",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:w2",
+        title: "دسته سیم موتور نیسان یورو 4 دوگانه برند دناکو",
+        rawPrice: 143117000,
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/w2",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:maxima",
+        title: "دسته موتور عقب رام نیسان ماکسیما برند RBI",
+        rawPrice: 84240000,
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/w3",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+    ];
+    const mountRes = validateAndAnalyzePrices(
+      wiringHarnesses,
+      "دسته موتور نیسان",
+      ""
+    );
+    expect(mountRes.hasValidPrices).toBe(false);
+    expect(mountRes.stats).toBeNull();
+    expect(mountRes.message).toBe(NO_VALID_PRICE_MESSAGE);
+
+    const chainItems: RawProviderItem[] = [
+      {
+        id: "bs:c1",
+        title: "زنجیر موتور نیسان DIDO اصلی",
+        rawPrice: 25000000, // 2,500,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/c1",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:c2",
+        title: "زنجیر موتور نیسان IZUMI",
+        rawPrice: 48000000, // 4,800,000 Toman
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/c2",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:c-gear",
+        title: "دنده تایم زنجیر موتور نیسان قدیم برند فال",
+        rawPrice: 14364000, // دنده است نه زنجیر!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/c3",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:c-wheel",
+        title: "زنجیر چرخ نیسان زامیاد نیسان باری سایز 16",
+        rawPrice: 73000000, // زنجیر چرخ است نه زنجیر موتور!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/c4",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+      {
+        id: "bs:c-bundle",
+        title: "مجموعه زنجیر موتور و بالشتک زنجیر و زنجیر سفت کن نیسان والتون",
+        rawPrice: 80213900, // مجموعه کامل است نه فقط زنجیر!
+        currency: "IRR",
+        isAvailable: true,
+        url: "https://basalam.com/p/c5",
+        providerId: "basalam",
+        providerName: "باسلام",
+      },
+    ];
+    const chainRes = validateAndAnalyzePrices(
+      chainItems,
+      "زنجیر موتور نیسان",
+      ""
+    );
+    expect(chainRes.hasValidPrices).toBe(true);
+    expect(chainRes.items).toHaveLength(2);
+    expect(chainRes.stats?.minPriceToman).toBe(2500000);
+    expect(chainRes.stats?.maxPriceToman).toBe(4800000);
+  });
 });
 
 describe("Modular multi-provider fault tolerance", () => {
