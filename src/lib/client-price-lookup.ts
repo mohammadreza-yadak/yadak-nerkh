@@ -152,10 +152,13 @@ async function tryRemoteNextBackend(
 ): Promise<PriceSearchApiResponse | null> {
   if (!origin) return null;
 
+  const isRenderColdStartHost = origin.includes("onrender.com");
+  const firstTimeout = isRenderColdStartHost ? 26000 : 11000;
+
   const firstAttempt = await fetchRemoteWorkerAttempt(
     origin,
     params,
-    11000,
+    firstTimeout,
     externalSignal
   );
   if (firstAttempt) return firstAttempt;
@@ -164,8 +167,13 @@ async function tryRemoteNextBackend(
     throw new DOMException("Aborted", "AbortError");
   }
 
-  // تلاش مجدد خودکار در صورت نوسان لحظه‌ای اینترنت موبایل
-  return fetchRemoteWorkerAttempt(origin, params, 12000, externalSignal);
+  // تلاش مجدد خودکار در صورت نوسان لحظه‌ای اینترنت موبایل یا بیدار شدن سرور
+  return fetchRemoteWorkerAttempt(
+    origin,
+    params,
+    isRenderColdStartHost ? 20000 : 12000,
+    externalSignal
+  );
 }
 
 interface BrowserProviderSpec {
